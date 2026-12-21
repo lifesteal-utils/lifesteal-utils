@@ -43,7 +43,7 @@ public final class AllianceProfileCacheManager {
     private static final Map<String, CachedProfile> UUID_TO_PROFILE = new ConcurrentHashMap<>();
     private static final Map<String, String> NAME_TO_UUID = new ConcurrentHashMap<>();
     private static final Map<String, CompletableFuture<Void>> PENDING_UUID_LOOKUPS = new ConcurrentHashMap<>();
-    private static final Map<String, CompletableFuture<Void>> PENDING_NAME_LOOKUPS = new ConcurrentHashMap<>();
+    private static final Map<String, CompletableFuture<String>> PENDING_NAME_LOOKUPS = new ConcurrentHashMap<>();
 
     private static volatile boolean initialized = false;
     private static volatile long lastPersistedAt = 0L;
@@ -158,21 +158,43 @@ public final class AllianceProfileCacheManager {
         }
     }
 
-    public static void queueUuidLookupForName(String username) {
+    public static CompletableFuture<String> lookupUuidByNameAsync(String username) {
         if (username == null || username.isBlank()) {
-            return;
+            return CompletableFuture.completedFuture(null);
         }
         initialize();
         observeWorldPlayers();
 
         String key = username.trim().toLowerCase(Locale.ROOT);
-        if (NAME_TO_UUID.containsKey(key) || PENDING_NAME_LOOKUPS.containsKey(key)) {
-            return;
+        String cached = NAME_TO_UUID.get(key);
+        if (cached != null) {
+            return CompletableFuture.completedFuture(cached);
+        }
+        CompletableFuture<String> pending = PENDING_NAME_LOOKUPS.get(key);
+        if (pending != null) {
+            return pending;
         }
 
-        CompletableFuture<Void> future = CompletableFuture.runAsync(() -> resolveUuidsBulk(List.of(username.trim())))
-                .whenComplete((unused, error) -> PENDING_NAME_LOOKUPS.remove(key));
-        PENDING_NAME_LOOKUPS.put(key, future);
+        CompletableFuture<String> future = new CompletableFuture<>();
+        CompletableFuture<String> existing = PENDING_NAME_LOOKUPS.putIfAbsent(key, future);
+        if (existing != null) {
+            return existing;
+        }
+        CompletableFuture.runAsync(() -> {
+            try {
+                resolveUuidsBulk(List.of(username.trim()));
+                future.complete(NAME_TO_UUID.get(key));
+            } catch (Throwable ignored) {
+                future.complete(null);
+            } finally {
+                PENDING_NAME_LOOKUPS.remove(key, future);
+            }
+        });
+        return future;
+    }
+
+    public static void queueUuidLookupForName(String username) {
+        lookupUuidByNameAsync(username);
     }
 
     public static void queueNameLookupForUuid(String uuid) {

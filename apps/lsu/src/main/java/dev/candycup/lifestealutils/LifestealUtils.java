@@ -14,6 +14,7 @@ import dev.candycup.lifestealutils.features.alliances.AllianceNameDecorator;
 import dev.candycup.lifestealutils.features.alliances.AllianceProfileCacheManager;
 import dev.candycup.lifestealutils.features.alliances.AllianceService;
 import dev.candycup.lifestealutils.features.alliances.AllianceSyncManager;
+import dev.candycup.lifestealutils.features.alliances.v2.TeamInfoChatCapture;
 import dev.candycup.lifestealutils.features.baltop.BaltopScrapeCoordinator;
 import dev.candycup.lifestealutils.features.combat.HeavenlyDurabilityCalculator;
 import dev.candycup.lifestealutils.features.gaia.GaiaConnectionToastListener;
@@ -39,6 +40,7 @@ import dev.candycup.lifestealutils.interapi.MessagingUtils;
 import dev.candycup.lifestealutils.ui.HudElementEditor;
 import dev.candycup.lifestealutils.ui.RadarScreen;
 import dev.candycup.lifestealutils.ui.AllianceListScreen;
+import dev.candycup.lifestealutils.ui.alliancesv2.AlliancesV2Screen;
 import lombok.Getter;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.api.ClientModInitializer;
@@ -90,6 +92,7 @@ public final class LifestealUtils implements ClientModInitializer {
     private static int pendingHudEditorOpenTicks = -1;
     private static int pendingRadarOpenTicks = -1;
     private static int pendingAlliancesScreenOpenTicks = -1;
+    private static int pendingAlliancesV2ScreenOpenTicks = -1;
     private static long lastAllianceSyncAttemptMs = 0L;
 
     private static UnbrokenChainTracker unbrokenChainTracker;
@@ -152,6 +155,8 @@ public final class LifestealUtils implements ClientModInitializer {
      * Called from {@link LsuStartupController#runBootstrap()}.
      */
     public static void registerStatelessFeatures() {
+        TeamInfoChatCapture.register();
+
         basicTimerManager = new BasicTimerManager(FeatureFlagController.getBasicTimers());
         for (HudElementDefinition definition : basicTimerManager.getHudDefinitions()) {
             HudElementManager.register(definition);
@@ -217,6 +222,11 @@ public final class LifestealUtils implements ClientModInitializer {
     public static void openAllianceMenu() {
         Minecraft client = Minecraft.getInstance();
         client.execute(() -> pendingAlliancesScreenOpenTicks = 1);
+    }
+
+    public static void openAllianceV2Menu() {
+        Minecraft client = Minecraft.getInstance();
+        client.execute(() -> pendingAlliancesV2ScreenOpenTicks = 1);
     }
 
     public static void registerCommands() {
@@ -309,6 +319,11 @@ public final class LifestealUtils implements ClientModInitializer {
                                         return 1;
                                     }))
                             .then(alliancesCommand)
+                            .then(ClientCommandManager.literal("alliances2")
+                                    .executes(commandContext -> {
+                                        openAllianceV2Menu();
+                                        return 1;
+                                    }))
                             .then(ClientCommandManager.literal("toggle-afk")
                                     .executes(commandContext -> {
                                         Minecraft client = Minecraft.getInstance();
@@ -463,6 +478,12 @@ public final class LifestealUtils implements ClientModInitializer {
                     pendingAlliancesScreenOpenTicks,
                     true,
                     () -> new AllianceListScreen(client.screen)
+            );
+            pendingAlliancesV2ScreenOpenTicks = handleScheduledScreenOpen(
+                    client,
+                    pendingAlliancesV2ScreenOpenTicks,
+                    true,
+                    () -> new AlliancesV2Screen(client.screen)
             );
             BaltopScrapeCoordinator.tick(client);
 
