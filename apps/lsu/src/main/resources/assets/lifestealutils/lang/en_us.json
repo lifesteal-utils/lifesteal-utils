@@ -422,7 +422,6 @@
   "lsu.alliances2.confirm.transfer_leadership": "Transfer leadership of %s to %s?",
   "lsu.alliances2.error.invalid_name": "Name cannot be empty.",
   "lsu.alliances2.error.name_too_long": "Name is too long.",
-  "lsu.alliances2.error.duplicate_name": "That name is already in use.",
   "lsu.alliances2.error.invalid_description": "Description is too long.",
   "lsu.alliances2.error.invalid_color": "Enter a valid color (e.g. #55FF55).",
   "lsu.alliances2.error.player_not_found": "Player not found.",
@@ -434,5 +433,6 @@
   "lsu.alliances2.error.already_invited": "Already invited.",
   "lsu.alliances2.error.invite_not_found": "Invite not found.",
   "lsu.alliances2.error.invalid_input": "Invalid input.",
+  "lsu.alliances2.error.network_error": "Could not reach Gaia. Please try again.",
   "lsu.alliances2.error.team_info_failed": "No /team info members were found. Make sure you are in a team and try again."
 }

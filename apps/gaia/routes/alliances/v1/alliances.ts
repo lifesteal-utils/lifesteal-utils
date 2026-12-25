@@ -1,9 +1,9 @@
 import { Elysia, t } from 'elysia'
-import { Prisma } from '../generated/prisma/client.ts'
-import { db } from '../services/db.ts'
-import { badRequest, forbidden, notFound, type StatusSetter } from './utils/http.ts'
-import { gatewayHub } from './gateway.ts'
-import { requireAuth, type AuthenticatedUser } from './imperium/auth.ts'
+import { Prisma } from '../../../generated/prisma/client.ts'
+import { db } from '../../../services/db.ts'
+import { badRequest, forbidden, notFound, type StatusSetter } from '../../utils/http.ts'
+import { gatewayHub } from '../../gateway.ts'
+import { requireAuth, type AuthenticatedUser } from '../../imperium/auth.ts'
 
 const ALLIANCE_ID_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
 const ALLIANCE_ID_LENGTH = 3
@@ -542,7 +542,7 @@ export const alliancesRouter = new Elysia({ prefix: '/v1/alliances' })
             })
         }
 
-        set.status = 204
+        return new Response(null, { status: 204 })
     }, {
         params: 'allianceIdParam',
         response: {
@@ -652,7 +652,7 @@ export const alliancesRouter = new Elysia({ prefix: '/v1/alliances' })
             }
         })
 
-        set.status = 204
+        return new Response(null, { status: 204 })
     }, {
         params: 'allianceIdParam',
         response: {

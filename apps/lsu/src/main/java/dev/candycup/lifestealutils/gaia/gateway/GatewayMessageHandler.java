@@ -3,6 +3,7 @@ package dev.candycup.lifestealutils.gaia.gateway;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.candycup.lifestealutils.features.alliances.AllianceSyncManager;
+import dev.candycup.lifestealutils.features.alliances.v2.AllianceV2Service;
 import dev.candycup.lifestealutils.event.LifestealUtilsEvents;
 import dev.candycup.lifestealutils.interapi.MessagingUtils;
 import org.slf4j.Logger;
@@ -61,6 +62,7 @@ public class GatewayMessageHandler {
         gatewayClient.onReady();
 
         AllianceSyncManager.syncAllOnGatewayConnectedAsync();
+        AllianceV2Service.requestRefresh();
 
         if (data.has("user") && data.get("user").isJsonObject()) {
             JsonObject user = data.getAsJsonObject("user");
@@ -87,7 +89,27 @@ public class GatewayMessageHandler {
 
         LifestealUtilsEvents.GATEWAY_MESSAGE.invoker().onGatewayMessage(new LifestealUtilsEvents.GatewayMessageEvent(type, data));
 
+        if (type.startsWith("alliance_v2.")) {
+            handleAllianceV2Event(type, data);
+            return;
+        }
+
         displayAllianceEvent(type, data);
+    }
+
+    /**
+     * applies real-time alliance v2 events by updating the local cache and refreshing from Gaia.
+     */
+    private void handleAllianceV2Event(String type, JsonObject data) {
+        try {
+            String teamId = data.has("teamId") && !data.get("teamId").isJsonNull()
+                    ? data.get("teamId").getAsString() : "";
+            String allianceId = data.has("allianceId") && !data.get("allianceId").isJsonNull()
+                    ? data.get("allianceId").getAsString() : "";
+            AllianceV2Service.applyGatewayEvent(type, teamId, allianceId);
+        } catch (Exception e) {
+            LOGGER.error("Failed to apply alliance v2 event: {} - {}", type, data, e);
+        }
     }
 
     /**

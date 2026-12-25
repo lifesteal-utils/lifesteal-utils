@@ -14,4 +14,5 @@ export const badRequest = (set: StatusSetter, message: string) => withStatus(set
 export const unauthorized = (set: StatusSetter, message: string) => withStatus(set, 401, message)
 export const forbidden = (set: StatusSetter, message: string) => withStatus(set, 403, message)
 export const notFound = (set: StatusSetter, message: string) => withStatus(set, 404, message)
+export const conflict = (set: StatusSetter, message: string) => withStatus(set, 409, message)
 export const serverError = (set: StatusSetter, message: string) => withStatus(set, 500, message)

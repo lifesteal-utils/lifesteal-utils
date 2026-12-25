@@ -265,6 +265,10 @@ public final class NetworkUtilsController {
 
             int responseCode = connection.getResponseCode();
             if (responseCode < 200 || responseCode >= 300) {
+                String errorBody = readBody(connection.getErrorStream());
+                if (errorBody != null && !errorBody.isBlank()) {
+                    return HttpResult.failure(responseCode, errorBody);
+                }
                 return HttpResult.failure(responseCode, "non-ok status code: " + responseCode);
             }
 
@@ -409,6 +413,10 @@ public final class NetworkUtilsController {
 
             int responseCode = connection.getResponseCode();
             if (responseCode < 200 || responseCode >= 300) {
+                String errorBody = readBody(connection.getErrorStream());
+                if (errorBody != null && !errorBody.isBlank()) {
+                    return HttpResult.failure(responseCode, errorBody);
+                }
                 return HttpResult.failure(responseCode, "non-ok status code: " + responseCode);
             }
 
@@ -482,10 +490,29 @@ public final class NetworkUtilsController {
 
             int responseCode = connection.getResponseCode();
             if (responseCode < 200 || responseCode >= 300) {
+                String errorBody = readBody(connection.getErrorStream());
+                if (errorBody != null && !errorBody.isBlank()) {
+                    return HttpResult.failure(responseCode, errorBody);
+                }
                 return HttpResult.failure(responseCode, "non-ok status code: " + responseCode);
             }
 
-            return HttpResult.success(responseCode, "");
+            if (responseCode == 204) {
+                return HttpResult.success(responseCode, "");
+            }
+
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
+                StringBuilder response = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (!response.isEmpty()) {
+                        response.append(LINE_SEPARATOR);
+                    }
+                    response.append(line);
+                }
+                return HttpResult.success(responseCode, response.toString());
+            }
         } catch (Exception e) {
             LOGGER.debug("http request failed for {}: {}", url, e.getMessage());
             return HttpResult.failure("request failed: " + e.getMessage());

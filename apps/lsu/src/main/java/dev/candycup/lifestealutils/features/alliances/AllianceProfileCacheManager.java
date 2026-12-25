@@ -14,41 +14,48 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.Reader;
-import java.io.StringWriter;
-import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class AllianceProfileCacheManager {
     private static final Logger LOGGER = LoggerFactory.getLogger("lifestealutils/alliances/profile-cache");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Duration LOOKUP_TIMEOUT = Duration.ofSeconds(6);
     private static final String CACHE_FILE = "player_profile_cache.json";
-    private static final int BULK_LOOKUP_BATCH_SIZE = 100;
+    private static final int BULK_LOOKUP_BATCH_SIZE = 10;
     private static final int MAX_ENTRIES = 5_000;
-    private static final long MAX_AGE_MS = 30L * 24 * 60 * 60 * 1_000; // 30 days
+    private static final long MAX_AGE_MS = 30L * 24 * 60 * 60 * 1_000;
+    private static final long PERSIST_DELAY_MS = 2_000L;
+    private static final long RETRY_DELAY_MS = 60_000L;
+    private static final long REQUEST_GAP_MS = 250L;
+    private static final long OBSERVE_GAP_MS = 5_000L;
 
     private static final Map<String, CachedProfile> UUID_TO_PROFILE = new ConcurrentHashMap<>();
     private static final Map<String, String> NAME_TO_UUID = new ConcurrentHashMap<>();
-    private static final Map<String, CompletableFuture<Void>> PENDING_UUID_LOOKUPS = new ConcurrentHashMap<>();
+    private static final Set<String> PENDING_UUID_LOOKUPS = ConcurrentHashMap.newKeySet();
+    private static final Map<String, Long> UUID_RETRY_AFTER = new ConcurrentHashMap<>();
     private static final Map<String, CompletableFuture<String>> PENDING_NAME_LOOKUPS = new ConcurrentHashMap<>();
+    private static final ScheduledExecutorService LOOKUPS = executor("lsu-profile-lookup");
+    private static final ScheduledExecutorService DISK = executor("lsu-profile-disk");
+    private static final AtomicBoolean PERSIST_SCHEDULED = new AtomicBoolean();
+    private static final Object WRITE_LOCK = new Object();
 
     private static volatile boolean initialized = false;
-    private static volatile long lastPersistedAt = 0L;
+    private static volatile long lastObservedAt = 0L;
 
     private AllianceProfileCacheManager() {
+    }
+
+    private static ScheduledExecutorService executor(String name) {
+        return Executors.newSingleThreadScheduledExecutor(task -> {
+            Thread thread = new Thread(task, name);
+            thread.setDaemon(true);
+            return thread;
+        });
     }
 
     public static synchronized void initialize() {
@@ -57,25 +64,39 @@ public final class AllianceProfileCacheManager {
         }
         initialized = true;
         loadFromDisk();
+        Runtime.getRuntime().addShutdownHook(new Thread(AllianceProfileCacheManager::persistNow));
         observeWorldPlayers();
     }
 
     public static void observeWorldPlayers() {
-        Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft == null || minecraft.getConnection() == null) {
+        long now = System.currentTimeMillis();
+        if (now - lastObservedAt < OBSERVE_GAP_MS) {
             return;
         }
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft == null) {
+            return;
+        }
+        if (!minecraft.isSameThread()) {
+            minecraft.execute(AllianceProfileCacheManager::observeWorldPlayers);
+            return;
+        }
+        if (minecraft.getConnection() == null) {
+            return;
+        }
+        lastObservedAt = now;
         for (PlayerInfo playerInfo : minecraft.getConnection().getOnlinePlayers()) {
             try {
                 //? if >1.21.8 {
-                String uuid = normalizeUuid(playerInfo.getProfile().id().toString());
+                String uuid = playerInfo.getProfile().id().toString();
                 String name = playerInfo.getProfile().name();
                 //?} else {
-            /*String uuid = normalizeUuid(playerInfo.getProfile().getId().toString());
-            String name = playerInfo.getProfile().getName();
-            *///?}
+                /*String uuid = playerInfo.getProfile().getId().toString();
+                String name = playerInfo.getProfile().getName();
+                 *///?}
                 cache(name, uuid);
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                LOGGER.debug("could not cache online player", e);
             }
         }
     }
@@ -93,17 +114,21 @@ public final class AllianceProfileCacheManager {
         if (username == null || username.isBlank()) {
             return null;
         }
-        return NAME_TO_UUID.get(username.trim().toLowerCase(Locale.ROOT));
+        return NAME_TO_UUID.get(key(username));
     }
 
-    public static void cache(String username, String uuid) {
+    public static synchronized void cache(String username, String uuid) {
         String normalized = normalizeUuid(uuid);
         if (normalized == null || username == null || username.isBlank()) {
             return;
         }
-        String cleanedName = username.trim();
-        UUID_TO_PROFILE.put(normalized, new CachedProfile(normalized, cleanedName, System.currentTimeMillis()));
-        NAME_TO_UUID.put(cleanedName.toLowerCase(Locale.ROOT), normalized);
+        String name = username.trim();
+        CachedProfile previous = UUID_TO_PROFILE.put(normalized,
+                new CachedProfile(normalized, name, System.currentTimeMillis()));
+        if (previous != null) {
+            NAME_TO_UUID.remove(key(previous.name), normalized);
+        }
+        NAME_TO_UUID.put(key(name), normalized);
         persistSoon();
     }
 
@@ -111,20 +136,11 @@ public final class AllianceProfileCacheManager {
         if (usernameOrUuid == null || usernameOrUuid.isBlank()) {
             return null;
         }
-        initialize();
-        observeWorldPlayers();
-
         String normalized = normalizeUuid(usernameOrUuid);
         if (normalized != null) {
             return normalized;
         }
-
-        String cached = getCachedUuidByName(usernameOrUuid);
-        if (cached != null) {
-            return cached;
-        }
-
-        resolveUuidsBulk(List.of(usernameOrUuid.trim()));
+        resolveUuidsBulk(List.of(usernameOrUuid));
         return getCachedUuidByName(usernameOrUuid);
     }
 
@@ -134,27 +150,15 @@ public final class AllianceProfileCacheManager {
         }
         initialize();
         observeWorldPlayers();
-
-        ArrayList<String> unresolved = new ArrayList<>();
+        List<String> unresolved = new ArrayList<>();
         for (String username : usernames) {
-            if (username == null || username.isBlank()) {
-                continue;
-            }
-            String key = username.trim().toLowerCase(Locale.ROOT);
-            if (!NAME_TO_UUID.containsKey(key)) {
+            if (username != null && !username.isBlank() && !NAME_TO_UUID.containsKey(key(username))) {
                 unresolved.add(username.trim());
             }
         }
-        if (unresolved.isEmpty()) {
-            return;
-        }
-
-        int index = 0;
-        while (index < unresolved.size()) {
-            int end = Math.min(index + BULK_LOOKUP_BATCH_SIZE, unresolved.size());
-            List<String> batch = unresolved.subList(index, end);
-            lookupUuidsBatch(batch);
-            index = end;
+        for (int i = 0; i < unresolved.size(); i += BULK_LOOKUP_BATCH_SIZE) {
+            lookupUuidsBatch(unresolved.subList(i, Math.min(i + BULK_LOOKUP_BATCH_SIZE, unresolved.size())));
+            pause();
         }
     }
 
@@ -164,30 +168,24 @@ public final class AllianceProfileCacheManager {
         }
         initialize();
         observeWorldPlayers();
-
-        String key = username.trim().toLowerCase(Locale.ROOT);
+        String key = key(username);
         String cached = NAME_TO_UUID.get(key);
         if (cached != null) {
             return CompletableFuture.completedFuture(cached);
         }
-        CompletableFuture<String> pending = PENDING_NAME_LOOKUPS.get(key);
-        if (pending != null) {
-            return pending;
-        }
-
         CompletableFuture<String> future = new CompletableFuture<>();
         CompletableFuture<String> existing = PENDING_NAME_LOOKUPS.putIfAbsent(key, future);
         if (existing != null) {
             return existing;
         }
-        CompletableFuture.runAsync(() -> {
+        LOOKUPS.execute(() -> {
             try {
-                resolveUuidsBulk(List.of(username.trim()));
-                future.complete(NAME_TO_UUID.get(key));
-            } catch (Throwable ignored) {
-                future.complete(null);
+                resolveUuidsBulk(List.of(username));
+            } catch (Throwable e) {
+                LOGGER.warn("name lookup failed", e);
             } finally {
                 PENDING_NAME_LOOKUPS.remove(key, future);
+                future.complete(NAME_TO_UUID.get(key));
             }
         });
         return future;
@@ -203,51 +201,47 @@ public final class AllianceProfileCacheManager {
             return;
         }
         initialize();
-        observeWorldPlayers();
-
-        if (UUID_TO_PROFILE.containsKey(normalized) || PENDING_UUID_LOOKUPS.containsKey(normalized)) {
+        if (UUID_TO_PROFILE.containsKey(normalized)
+                || UUID_RETRY_AFTER.getOrDefault(normalized, 0L) > System.currentTimeMillis()
+                || !PENDING_UUID_LOOKUPS.add(normalized)) {
             return;
         }
-
-        CompletableFuture<Void> future = CompletableFuture.runAsync(() -> {
-            String url = "https://sessionserver.mojang.com/session/minecraft/profile/" + normalized.replace("-", "");
-            NetworkUtilsController.HttpResult result = NetworkUtilsController.get(url, LOOKUP_TIMEOUT, 0);
-            if (!result.success() || result.body() == null || result.body().isBlank()) {
-                return;
-            }
+        LOOKUPS.execute(() -> {
             try {
-                JsonObject root = JsonParser.parseString(result.body()).getAsJsonObject();
-                if (root == null || !root.has("name")) {
-                    return;
+                lookupName(normalized);
+            } catch (Throwable e) {
+                LOGGER.debug("uuid lookup failed", e);
+            } finally {
+                if (!UUID_TO_PROFILE.containsKey(normalized)) {
+                    UUID_RETRY_AFTER.put(normalized, System.currentTimeMillis() + RETRY_DELAY_MS);
                 }
-                String username = root.get("name").getAsString();
-                cache(username, normalized);
-            } catch (Exception ignored) {
+                PENDING_UUID_LOOKUPS.remove(normalized);
+                pause();
             }
-        }).whenComplete((unused, error) -> PENDING_UUID_LOOKUPS.remove(normalized));
-
-        PENDING_UUID_LOOKUPS.put(normalized, future);
+        });
     }
 
-    private static void lookupUuidsBatch(List<String> batch) {
-        if (batch.isEmpty()) {
-            return;
-        }
-        JsonArray payload = new JsonArray();
-        for (String username : batch) {
-            payload.add(username);
-        }
-
-        NetworkUtilsController.HttpResult result = NetworkUtilsController.postJson(
-                "https://api.mojang.com/profiles/minecraft",
-                payload.toString(),
-                LOOKUP_TIMEOUT,
-                0
-        );
+    private static void lookupName(String uuid) {
+        String url = "https://sessionserver.mojang.com/session/minecraft/profile/" + uuid.replace("-", "");
+        NetworkUtilsController.HttpResult result = NetworkUtilsController.get(url, LOOKUP_TIMEOUT, 0);
         if (!result.success() || result.body() == null || result.body().isBlank()) {
             return;
         }
+        JsonObject root = JsonParser.parseString(result.body()).getAsJsonObject();
+        if (root.has("name")) {
+            cache(root.get("name").getAsString(), uuid);
+        }
+    }
 
+    private static void lookupUuidsBatch(List<String> batch) {
+        JsonArray payload = new JsonArray();
+        batch.forEach(payload::add);
+        NetworkUtilsController.HttpResult result = NetworkUtilsController.postJson(
+                "https://api.mojang.com/profiles/minecraft", payload.toString(), LOOKUP_TIMEOUT, 0);
+        if (!result.success() || result.body() == null || result.body().isBlank()) {
+            LOGGER.warn("bulk profile lookup failed ({})", result.statusCode());
+            return;
+        }
         try {
             JsonElement parsed = JsonParser.parseString(result.body());
             if (!parsed.isJsonArray()) {
@@ -258,14 +252,23 @@ public final class AllianceProfileCacheManager {
                     continue;
                 }
                 JsonObject object = element.getAsJsonObject();
-                if (!object.has("id") || !object.has("name")) {
-                    continue;
+                if (object.has("id") && object.has("name")) {
+                    cache(object.get("name").getAsString(), object.get("id").getAsString());
                 }
-                String uuid = normalizeUuid(object.get("id").getAsString());
-                String name = object.get("name").getAsString();
-                cache(name, uuid);
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            LOGGER.warn("bulk profile lookup returned bad data", e);
+        }
+    }
+
+    private static void pause() {
+        if (!Thread.currentThread().getName().equals("lsu-profile-lookup")) {
+            return;
+        }
+        try {
+            Thread.sleep(REQUEST_GAP_MS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -281,83 +284,63 @@ public final class AllianceProfileCacheManager {
                 return;
             }
             for (CachedProfile entry : file.entries) {
-                if (entry == null) {
+                if (entry == null || entry.name == null || entry.name.isBlank() || entry.lastUpdatedAt < cutoff) {
                     continue;
                 }
-                if (entry.uuid == null || entry.name == null) {
-                    continue;
+                String uuid = normalizeUuid(entry.uuid);
+                if (uuid != null) {
+                    UUID_TO_PROFILE.put(uuid, new CachedProfile(uuid, entry.name, entry.lastUpdatedAt));
+                    NAME_TO_UUID.put(key(entry.name), uuid);
                 }
-                if (entry.lastUpdatedAt < cutoff) {
-                    continue;
-                }
-                String normalized = normalizeUuid(entry.uuid);
-                if (normalized == null || entry.name.isBlank()) {
-                    continue;
-                }
-                CachedProfile profile = new CachedProfile(normalized, entry.name, entry.lastUpdatedAt);
-                UUID_TO_PROFILE.put(normalized, profile);
-                NAME_TO_UUID.put(entry.name.toLowerCase(Locale.ROOT), normalized);
             }
         } catch (Exception e) {
             LOGGER.warn("failed to read alliance profile cache", e);
         }
     }
 
-    private static synchronized void evictIfNeeded() {
+    private static synchronized List<CachedProfile> evictAndSnapshot() {
         long cutoff = System.currentTimeMillis() - MAX_AGE_MS;
-
-        // Remove entries not seen in 30 days
-        UUID_TO_PROFILE.entrySet().removeIf(e -> {
-            if (e.getValue().lastUpdatedAt < cutoff) {
-                NAME_TO_UUID.values().remove(e.getKey());
-                return true;
+        List<CachedProfile> entries = new ArrayList<>(UUID_TO_PROFILE.values());
+        entries.sort(Comparator.comparingLong((CachedProfile p) -> p.lastUpdatedAt).reversed());
+        List<CachedProfile> kept = new ArrayList<>();
+        for (CachedProfile profile : entries) {
+            if (kept.size() < MAX_ENTRIES && profile.lastUpdatedAt >= cutoff) {
+                kept.add(profile);
+            } else {
+                UUID_TO_PROFILE.remove(profile.uuid);
+                NAME_TO_UUID.values().remove(profile.uuid);
             }
-            return false;
-        });
-
-        // If still over cap, drop the oldest entries
-        int excess = UUID_TO_PROFILE.size() - MAX_ENTRIES;
-        if (excess <= 0) {
-            return;
         }
-        LOGGER.warn("profile cache exceeds {} entries ({} over cap), evicting oldest", MAX_ENTRIES, excess);
-        List<String> toEvict = UUID_TO_PROFILE.values().stream()
-                .sorted((a, b) -> Long.compare(a.lastUpdatedAt, b.lastUpdatedAt))
-                .limit(excess)
-                .map(p -> p.uuid)
-                .toList();
-        for (String uuid : toEvict) {
-            UUID_TO_PROFILE.remove(uuid);
-            NAME_TO_UUID.values().remove(uuid);
-        }
+        return kept;
     }
 
     private static void persistSoon() {
-        long now = System.currentTimeMillis();
-        if (now - lastPersistedAt < 2_000L) {
-            return;
+        if (PERSIST_SCHEDULED.compareAndSet(false, true)) {
+            DISK.schedule(() -> {
+                PERSIST_SCHEDULED.set(false);
+                persistNow();
+            }, PERSIST_DELAY_MS, TimeUnit.MILLISECONDS);
         }
-        lastPersistedAt = now;
-        CompletableFuture.runAsync(AllianceProfileCacheManager::persistNow);
     }
 
-    private static synchronized void persistNow() {
-        evictIfNeeded();
-
-        CachedProfileFile file = new CachedProfileFile();
-        file.entries = new ArrayList<>(UUID_TO_PROFILE.values());
-
-        StringWriter buffer = new StringWriter();
-        try (Writer writer = buffer) {
-            GSON.toJson(file, writer);
-        } catch (Exception e) {
-            return;
+    private static void persistNow() {
+        synchronized (WRITE_LOCK) {
+            try {
+                CachedProfileFile file = new CachedProfileFile();
+                file.entries = evictAndSnapshot();
+                PersistentDiskManager.writeAtomic(cacheFilePath(), GSON.toJson(file));
+            } catch (Exception e) {
+                LOGGER.warn("failed to write alliance profile cache", e);
+            }
         }
-        PersistentDiskManager.writeAtomic(cacheFilePath(), buffer.toString());
     }
 
     private static Path cacheFilePath() {
         return PersistentDiskManager.resolveUserPath(CACHE_FILE);
+    }
+
+    private static String key(String username) {
+        return username.trim().toLowerCase(Locale.ROOT);
     }
 
     public static String normalizeUuid(String uuidLike) {
@@ -369,15 +352,10 @@ public final class AllianceProfileCacheManager {
             return null;
         }
         try {
-            UUID parsed = UUID.fromString(
-                    compact.substring(0, 8) + "-" +
-                            compact.substring(8, 12) + "-" +
-                            compact.substring(12, 16) + "-" +
-                            compact.substring(16, 20) + "-" +
-                            compact.substring(20)
-            );
-            return parsed.toString();
-        } catch (Exception e) {
+            return UUID.fromString(compact.substring(0, 8) + "-" + compact.substring(8, 12) + "-"
+                    + compact.substring(12, 16) + "-" + compact.substring(16, 20) + "-"
+                    + compact.substring(20)).toString();
+        } catch (IllegalArgumentException e) {
             return null;
         }
     }
@@ -397,13 +375,10 @@ public final class AllianceProfileCacheManager {
     }
 
     public static Set<String> collectUnknownUuids(Collection<String> uuids) {
-        HashSet<String> out = new HashSet<>();
+        Set<String> out = new HashSet<>();
         for (String uuid : uuids) {
             String normalized = normalizeUuid(uuid);
-            if (normalized == null) {
-                continue;
-            }
-            if (!UUID_TO_PROFILE.containsKey(normalized)) {
+            if (normalized != null && !UUID_TO_PROFILE.containsKey(normalized)) {
                 out.add(normalized);
             }
         }

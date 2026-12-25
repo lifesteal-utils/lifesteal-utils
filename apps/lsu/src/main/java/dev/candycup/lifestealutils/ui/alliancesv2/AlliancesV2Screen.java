@@ -54,6 +54,7 @@ public class AlliancesV2Screen extends Screen {
     private int activeTabIndex = 0;
     private String selectedInviteKey = "";
     private long lastProfileRevision = -1L;
+    private boolean tabSelectionReady = false;
 
     public AlliancesV2Screen(Screen lastScreen) {
         super(Component.translatable("lsu.alliances2.screen.title"));
@@ -140,6 +141,7 @@ public class AlliancesV2Screen extends Screen {
         this.tabNavigationBar.selectTab(0, false);
         refreshAllLists();
         repositionElements();
+        tabSelectionReady = true;
     }
 
     @Override
@@ -208,6 +210,7 @@ public class AlliancesV2Screen extends Screen {
         if (alliancesList != null) {
             refreshAllLists();
         }
+        AllianceV2Service.requestRefresh();
     }
 
     @Override
@@ -236,6 +239,9 @@ public class AlliancesV2Screen extends Screen {
         }
         refreshActiveList();
         updateActionButtons();
+        if (tabSelectionReady) {
+            AllianceV2Service.requestRefresh();
+        }
     }
 
     private void refreshAllLists() {

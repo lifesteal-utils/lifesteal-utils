@@ -23,6 +23,11 @@ import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+//? if <26.3 {
+import org.lwjgl.glfw.GLFW;
+        //?} else {
+/*import com.mojang.blaze3d.platform.InputConstants;
+ *///?}
 
 import java.util.ArrayList;
 import java.util.List;
@@ -70,6 +75,7 @@ public class TeamV2DetailScreen extends Screen {
     private int panelY = 0;
     private int inputY = 0;
     private long lastProfileRevision = -1L;
+    private boolean tabSelectionReady = false;
 
     public TeamV2DetailScreen(Screen lastScreen, String teamId) {
         this(lastScreen, teamId, 0);
@@ -86,7 +92,7 @@ public class TeamV2DetailScreen extends Screen {
 
     @Override
     protected void init() {
-        if (team() == null) {
+        if (!hasTeamAccess()) {
             onClose();
             return;
         }
@@ -176,6 +182,7 @@ public class TeamV2DetailScreen extends Screen {
         activeTabIndex = initialTabIndex;
         this.tabNavigationBar.selectTab(initialTabIndex, false);
         repositionElements();
+        tabSelectionReady = true;
     }
 
     @Override
@@ -283,10 +290,21 @@ public class TeamV2DetailScreen extends Screen {
     @Override
     public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
         if (confirmation != null && confirmation.isActive()) {
-            if (event.key() == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
+            if (event.key() ==
+                    //? if <26.3 {
+                        GLFW.GLFW_KEY_ESCAPE
+                    //?} else {
+                    /*InputConstants.KEY_ESCAPE
+                    *///?}
+            ) {
                 confirmation.cancel();
-            } else if (event.key() == org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER
-                    || event.key() == org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER) {
+            } else if (event.key() ==
+                    //? if <26.3 {
+                    GLFW.GLFW_KEY_ENTER
+                //?} else {
+                /*InputConstants.KEY_RETURN
+                 *///?}
+            ) {
                 confirmation.confirm();
             }
             return true;
@@ -297,10 +315,10 @@ public class TeamV2DetailScreen extends Screen {
     /*@Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (confirmation != null && confirmation.isActive()) {
-            if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
                 confirmation.cancel();
-            } else if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER
-                    || keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER) {
+            } else if (keyCode == GLFW.GLFW_KEY_ENTER
+                    || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
                 confirmation.confirm();
             }
             return true;
@@ -318,6 +336,10 @@ public class TeamV2DetailScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
+        if (!hasTeamAccess()) {
+            onClose();
+            return;
+        }
         AllianceV2Service.refreshKnownPlayers();
         long revision = AllianceV2Service.getProfileRevision();
         if (revision != lastProfileRevision) {
@@ -349,6 +371,7 @@ public class TeamV2DetailScreen extends Screen {
         if (overviewList != null) {
             refreshAllLists();
         }
+        AllianceV2Service.requestRefresh();
     }
 
     @Override
@@ -367,6 +390,14 @@ public class TeamV2DetailScreen extends Screen {
         return AllianceV2Service.findTeamById(teamId);
     }
 
+    private boolean hasTeamAccess() {
+        if (team() == null) {
+            return false;
+        }
+        String actor = AllianceV2Service.getActingPlayerUuid();
+        return AllianceV2Service.isTeamLeader(teamId, actor) || AllianceV2Service.isTeamMember(teamId, actor);
+    }
+
     private void onTabSelected(net.minecraft.client.gui.components.tabs.Tab tab) {
         if (tab == rosterTab) {
             activeTabIndex = 1;
@@ -375,6 +406,9 @@ public class TeamV2DetailScreen extends Screen {
             syncFieldEditorFromSelection();
         }
         refreshAllLists();
+        if (tabSelectionReady) {
+            AllianceV2Service.requestRefresh();
+        }
     }
 
     private String overviewFieldTitle(String key) {
@@ -720,7 +754,7 @@ public class TeamV2DetailScreen extends Screen {
             confirmation.request(Component.translatable("lsu.alliances2.confirm.disband_team", teamName), () -> {
                 Result result = AllianceV2Service.disbandTeam(teamId);
                 if (AllianceV2UiUtils.showResult(result, "lsu.alliances2.success.team_disbanded")) {
-                    this.minecraft.setScreen(this.lastScreen);
+                    onClose();
                 }
             });
             return;
@@ -728,7 +762,7 @@ public class TeamV2DetailScreen extends Screen {
         confirmation.request(Component.translatable("lsu.alliances2.confirm.leave_team", teamName), () -> {
             Result result = AllianceV2Service.leaveTeam(teamId);
             if (AllianceV2UiUtils.showResult(result, "lsu.alliances2.success.team_left")) {
-                refreshAllLists();
+                onClose();
             }
         });
     }

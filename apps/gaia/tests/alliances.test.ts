@@ -1,7 +1,7 @@
 import './setup.ts'
 import { afterAll, beforeEach, describe, expect, test } from '@jest/globals'
 import { Elysia } from 'elysia'
-import { alliancesRouter } from '../routes/alliances.ts'
+import { alliancesRouter } from '../routes/alliances/v1/alliances.ts'
 import { db } from '../services/db.ts'
 import { createTestJwt } from './utils/jwt.ts'
 

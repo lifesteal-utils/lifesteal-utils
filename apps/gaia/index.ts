@@ -4,7 +4,8 @@ import { authRouter } from './routes/imperium/auth.ts'
 import { collectivumRouter } from './routes/collectivum/baltop.ts'
 import { curiositasBaltopSnapshotRouter } from './routes/curiositas/baltopPastSnapshot.ts'
 import { gatewayHub, gatewayRouter } from './routes/gateway.ts'
-import { alliancesRouter } from './routes/alliances.ts'
+import { alliancesRouter } from './routes/alliances/v1/alliances.ts'
+import { alliancesV2Router } from './routes/alliances/v2/alliancesV2.ts'
 import { getPrometheusContentType, getPrometheusMetrics, recordHttpRequest } from './services/metrics.ts'
 
 const parsePort = (rawValue: string | undefined, fallback: number) => {
@@ -79,6 +80,7 @@ new Elysia()
     .use(curiositasBaltopSnapshotRouter)
     .use(gatewayRouter)
     .use(alliancesRouter)
+    .use(alliancesV2Router)
     .listen(APP_PORT, () => {
         console.log(`${pc.green('✓')} Gaia operating on port ${pc.cyan(`${APP_PORT}`)}`)
     })

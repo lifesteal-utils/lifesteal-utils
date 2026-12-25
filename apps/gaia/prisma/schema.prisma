@@ -77,3 +77,122 @@ model AllianceSubscription {
   @@index([userId])
   @@map("alliance_subscriptions")
 }
+
+model Team {
+  id             String   @id @db.Char(3)
+  name           String
+  leaderUuid     String   @map("leader_uuid")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  members             TeamMember[]
+  playerInvites       TeamPlayerInvite[]
+  allianceMemberships AllianceV2Team[]
+  allianceInvites     AllianceV2TeamInvite[]
+
+  @@index([leaderUuid])
+  @@index([name])
+  @@map("teams")
+}
+
+model TeamMember {
+  id        Int      @id @default(autoincrement())
+  teamId    String   @map("team_id") @db.Char(3)
+  playerUuid String  @map("player_uuid")
+  joinedAt  DateTime @default(now()) @map("joined_at")
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, playerUuid])
+  @@index([playerUuid])
+  @@map("team_members")
+}
+
+model TeamPlayerInvite {
+  id            Int      @id @default(autoincrement())
+  teamId        String   @map("team_id") @db.Char(3)
+  playerUuid    String   @map("player_uuid")
+  invitedByUuid String   @map("invited_by_uuid")
+  invitedAt     DateTime @default(now()) @map("invited_at")
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, playerUuid])
+  @@index([playerUuid])
+  @@map("team_player_invites")
+}
+
+model AllianceV2 {
+  id             String   @id @db.Char(3)
+  name           String
+  description    String   @default("")
+  color          Int      @default(5635925)
+  ownerUuid      String   @map("owner_uuid")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  members       AllianceV2Member[]
+  teams         AllianceV2Team[]
+  teamInvites   AllianceV2TeamInvite[]
+  playerInvites AllianceV2PlayerInvite[]
+
+  @@index([ownerUuid])
+  @@index([name])
+  @@map("alliances_v2")
+}
+
+model AllianceV2Member {
+  id          Int      @id @default(autoincrement())
+  allianceId  String   @map("alliance_id") @db.Char(3)
+  playerUuid  String   @map("player_uuid")
+  joinedAt    DateTime @default(now()) @map("joined_at")
+
+  alliance AllianceV2 @relation(fields: [allianceId], references: [id], onDelete: Cascade)
+
+  @@unique([allianceId, playerUuid])
+  @@index([playerUuid])
+  @@map("alliance_v2_members")
+}
+
+model AllianceV2Team {
+  id         Int      @id @default(autoincrement())
+  allianceId String   @map("alliance_id") @db.Char(3)
+  teamId     String   @map("team_id") @db.Char(3)
+  addedAt    DateTime @default(now()) @map("added_at")
+
+  alliance AllianceV2 @relation(fields: [allianceId], references: [id], onDelete: Cascade)
+  team     Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([allianceId, teamId])
+  @@index([teamId])
+  @@map("alliance_v2_teams")
+}
+
+model AllianceV2TeamInvite {
+  id            Int      @id @default(autoincrement())
+  allianceId    String   @map("alliance_id") @db.Char(3)
+  teamId        String   @map("team_id") @db.Char(3)
+  invitedByUuid String   @map("invited_by_uuid")
+  invitedAt     DateTime @default(now()) @map("invited_at")
+
+  alliance AllianceV2 @relation(fields: [allianceId], references: [id], onDelete: Cascade)
+  team     Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([allianceId, teamId])
+  @@index([teamId])
+  @@map("alliance_v2_team_invites")
+}
+
+model AllianceV2PlayerInvite {
+  id            Int      @id @default(autoincrement())
+  allianceId    String   @map("alliance_id") @db.Char(3)
+  playerUuid    String   @map("player_uuid")
+  invitedByUuid String   @map("invited_by_uuid")
+  invitedAt     DateTime @default(now()) @map("invited_at")
+
+  alliance AllianceV2 @relation(fields: [allianceId], references: [id], onDelete: Cascade)
+
+  @@unique([allianceId, playerUuid])
+  @@index([playerUuid])
+  @@map("alliance_v2_player_invites")
+}
