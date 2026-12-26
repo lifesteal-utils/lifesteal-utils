@@ -1,4 +1,4 @@
-package dev.candycup.lifestealutils.ui.alliancesv2;
+package dev.candycup.lifestealutils.ui.alliances;
 
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -8,7 +8,7 @@ import net.minecraft.network.chat.Component;
 
 import java.util.function.Consumer;
 
-final class V2ConfirmationDialog {
+final class ConfirmationDialog {
     private static final int PANEL_WIDTH = 320;
     private static final int PANEL_HEIGHT = 76;
     private static final int BUTTON_WIDTH = 100;
@@ -21,12 +21,12 @@ final class V2ConfirmationDialog {
     private Component message = Component.empty();
     private Runnable action;
 
-    V2ConfirmationDialog(Screen screen, Consumer<Button> widgetAdder) {
+    ConfirmationDialog(Screen screen, Consumer<Button> widgetAdder) {
         this.screen = screen;
-        this.confirmButton = Button.builder(Component.translatable("lsu.alliances2.button.confirm"), button -> confirm())
+        this.confirmButton = Button.builder(Component.translatable("lsu.alliances.button.confirm"), button -> confirm())
                 .width(BUTTON_WIDTH)
                 .build();
-        this.cancelButton = Button.builder(Component.translatable("lsu.alliances2.button.cancel"), button -> cancel())
+        this.cancelButton = Button.builder(Component.translatable("lsu.alliances.button.cancel"), button -> cancel())
                 .width(BUTTON_WIDTH)
                 .build();
         hideButtons();

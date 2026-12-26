@@ -29,9 +29,8 @@ public final class PersistentDiskManager {
     private static volatile UUID cachedSessionUuid;
 
     /**
-     * Flips to true when either (a) no legacy data was detected at startup,
-     * so the per-account layout is already correct, or (b) {@link MigrationController}
-     * finished moving legacy files into {@code lifestealutils/<uuid>/}.
+     * Flips to true after {@link MigrationController} has finished cleaning
+     * up legacy root artifacts.
      */
     private static final AtomicBoolean userStorageReady = new AtomicBoolean(false);
 
@@ -207,9 +206,8 @@ public final class PersistentDiskManager {
 
     /**
      * Returns whether per-user storage is initialized and safe to read/write.
-     * Only flips to true after either (a) startup observed no legacy data
-     * (nothing to migrate) or (b) the migration controller finished moving
-     * files. Until then, the user-dir helpers throw.
+     * Only flips to true after startup cleanup has finished. Until then,
+     * the user-dir helpers throw.
      *
      * @return true when user storage is ready
      */

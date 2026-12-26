@@ -5,7 +5,6 @@ import dev.candycup.lifestealutils.config.configurables.ConfigurableBoolean;
 import dev.candycup.lifestealutils.config.configurables.ConfigurableList;
 import dev.candycup.lifestealutils.event.LifestealUtilsEvents;
 import dev.candycup.lifestealutils.event.LifestealUtilsEvents.ChatMessageReceivedEvent;
-import dev.candycup.lifestealutils.features.alliances.AllianceModels;
 import dev.candycup.lifestealutils.features.alliances.AllianceNameDecorator;
 import dev.candycup.lifestealutils.features.alliances.AllianceProfileCacheManager;
 import dev.candycup.lifestealutils.features.alliances.AllianceService;
@@ -156,24 +155,8 @@ public class GhostedChatMessageFilter {
         if (normalizedUuid == null) {
             return false;
         }
-
-        for (AllianceModels.AllianceRecord alliance : AllianceService.listAll()) {
-            if (alliance == null || alliance.data == null || alliance.data.lists == null) {
-                continue;
-            }
-            for (AllianceModels.AlliancePlayerList list : alliance.data.lists) {
-                if (list == null || list.members == null) {
-                    continue;
-                }
-                for (AllianceModels.AllianceMember member : list.members) {
-                    String memberUuid = AllianceProfileCacheManager.normalizeUuid(member == null ? null : member.uuid);
-                    if (normalizedUuid.equals(memberUuid)) {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
+        return !AllianceService.listAlliancesForPlayer(normalizedUuid).isEmpty()
+                || !AllianceService.listTeamsForPlayer(normalizedUuid).isEmpty();
     }
 
     private String extractSenderName(String rawMessage) {

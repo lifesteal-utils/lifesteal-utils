@@ -57,9 +57,8 @@ public final class LsuStartupController {
         LifestealUtils.registerKeybinds();
         LifestealUtils.registerCommands();
 
-        // Legacy-alliance migration is now automatic and silent. It only runs
-        // for root alliances when Gaia is disabled and unpublished entries exist.
-        MigrationController.runLegacyAllianceMigrationIfNeeded();
+        // Legacy-root cleanup is automatic and silent.
+        MigrationController.runLegacyCleanupIfNeeded();
 
         PersistentDiskManager.markUserStorageReady();
         writeFreshInstallStampIfNeeded();
@@ -67,8 +66,8 @@ public final class LsuStartupController {
     }
 
     /**
-     * Runs the data phase: persistent-knowledge, alliances, Gaia, and
-     * everything else that touches {@code lifestealutils/{uuid}/}.
+     * Runs the data phase: persistent-knowledge, alliance features, Gaia,
+     * and everything else that touches {@code lifestealutils/{uuid}/}.
      * Idempotent.
      */
     public static void runDataBootstrap() {
@@ -86,7 +85,7 @@ public final class LsuStartupController {
         // Loads knowledge.json
         PersistentKnowledgeController.initialize();
 
-        // Constructs alliance services, gateway client, alliance name
+        // Constructs the profile cache, gateway client, alliance name
         // decorator, prestige listener, etc. - every feature that does
         // disk IO or wires onto the gateway client lives here.
         LifestealUtils.registerDataFeatures();

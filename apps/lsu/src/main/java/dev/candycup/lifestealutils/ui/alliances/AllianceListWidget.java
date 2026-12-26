@@ -1,4 +1,4 @@
-package dev.candycup.lifestealutils.ui.alliancesv2;
+package dev.candycup.lifestealutils.ui.alliances;
 
 import com.mojang.authlib.GameProfile;
 import dev.candycup.lifestealutils.features.alliances.AllianceProfileCacheManager;
@@ -25,7 +25,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
-public class V2ListWidget extends ObjectSelectionList<V2ListWidget.RowEntry> {
+public class AllianceListWidget extends ObjectSelectionList<AllianceListWidget.RowEntry> {
     private static final int FACE_SIZE = 14;
     private static final Identifier FALLBACK_FACE_TEXTURE =
             Identifier.fromNamespaceAndPath("lifestealutils", "textures/gui/lsu/question_mark_head.png");
@@ -106,7 +106,7 @@ public class V2ListWidget extends ObjectSelectionList<V2ListWidget.RowEntry> {
     };
     private String selectedKey = "";
 
-    public V2ListWidget(Minecraft minecraft, Font font, int width, int height, int rowHeight, int rowWidth) {
+    public AllianceListWidget(Minecraft minecraft, Font font, int width, int height, int rowHeight, int rowWidth) {
         super(minecraft, width, height, 0, rowHeight);
         this.client = minecraft;
         this.font = font;
@@ -325,7 +325,7 @@ public class V2ListWidget extends ObjectSelectionList<V2ListWidget.RowEntry> {
             int left = getContentX();
             int top = getContentY();
             int rowWidth = getContentWidth();
-            if (V2ListWidget.this.getSelected() == this) {
+            if (AllianceListWidget.this.getSelected() == this) {
                 guiGraphics.fill(left, top, left + rowWidth, top + getContentHeight(), 0x40FFFFFF);
             }
             renderRow(guiGraphics, left, top, rowWidth);
@@ -333,7 +333,7 @@ public class V2ListWidget extends ObjectSelectionList<V2ListWidget.RowEntry> {
         //?} else {
         /*@Override
         public void render(GuiGraphics guiGraphics, int index, int y, int x, int entryWidth, int entryHeight, int mouseX, int mouseY, boolean hovered, float tickDelta) {
-            if (V2ListWidget.this.getSelected() == this) {
+            if (AllianceListWidget.this.getSelected() == this) {
                 guiGraphics.fill(x, y, x + entryWidth, y + entryHeight, 0x40FFFFFF);
             }
             renderRow(guiGraphics, x, y, entryWidth);
@@ -357,9 +357,9 @@ public class V2ListWidget extends ObjectSelectionList<V2ListWidget.RowEntry> {
             } else if (row.accentColor() != 0) {
                 guiGraphics.fill(left + 2, top + 4, left + 6, top + 24, row.accentColor());
             }
-            guiGraphics.drawString(V2ListWidget.this.font, Component.literal(row.title()), textX, top + 5, row.titleColor());
+            guiGraphics.drawString(AllianceListWidget.this.font, Component.literal(row.title()), textX, top + 5, row.titleColor());
             if (row.subtitle() != null && !row.subtitle().isEmpty()) {
-                guiGraphics.drawString(V2ListWidget.this.font, Component.literal(row.subtitle()), textX, top + 16, row.subtitleColor());
+                guiGraphics.drawString(AllianceListWidget.this.font, Component.literal(row.subtitle()), textX, top + 16, row.subtitleColor());
             }
         }
 

@@ -1,7 +1,7 @@
-package dev.candycup.lifestealutils.ui.alliancesv2;
+package dev.candycup.lifestealutils.ui.alliances;
 
-import dev.candycup.lifestealutils.features.alliances.v2.AllianceV2Models;
-import dev.candycup.lifestealutils.features.alliances.v2.AllianceV2Service;
+import dev.candycup.lifestealutils.features.alliances.AllianceModels;
+import dev.candycup.lifestealutils.features.alliances.AllianceService;
 import dev.candycup.lifestealutils.interapi.MessagingUtils;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
@@ -12,14 +12,14 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 
-public final class AllianceV2UiUtils {
+public final class AllianceUiUtils {
     public static final int COLOR_WHITE = 0xFFFFFFFF;
     public static final int COLOR_WARNING = 0xFFFFAA00;
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
             .withZone(ZoneId.systemDefault());
 
-    private AllianceV2UiUtils() {
+    private AllianceUiUtils() {
     }
 
     public static Integer parseColor(String raw) {
@@ -83,12 +83,12 @@ public final class AllianceV2UiUtils {
         return DATE_FORMATTER.format(Instant.ofEpochMilli(millis));
     }
 
-    public static String errorTranslationKey(AllianceV2Models.Error error) {
-        String name = error == null ? AllianceV2Models.Error.INVALID_INPUT.name() : error.name();
-        return "lsu.alliances2.error." + name.toLowerCase(Locale.ROOT);
+    public static String errorTranslationKey(AllianceModels.Error error) {
+        String name = error == null ? AllianceModels.Error.INVALID_INPUT.name() : error.name();
+        return "lsu.alliances.error." + name.toLowerCase(Locale.ROOT);
     }
 
-    public static boolean showResult(AllianceV2Models.Result result, String successKey) {
+    public static boolean showResult(AllianceModels.Result result, String successKey) {
         if (result == null) {
             return false;
         }

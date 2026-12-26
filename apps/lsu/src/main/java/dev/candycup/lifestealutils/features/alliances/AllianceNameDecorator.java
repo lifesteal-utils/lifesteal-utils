@@ -5,7 +5,8 @@ import dev.candycup.lifestealutils.config.configurables.ConfigurableBoolean;
 import dev.candycup.lifestealutils.config.configurables.IncludeInAccordion;
 import dev.candycup.lifestealutils.event.LifestealUtilsEvents;
 import dev.candycup.lifestealutils.event.LifestealUtilsEvents.PlayerNameRenderEvent;
-import dev.candycup.lifestealutils.interapi.MessagingUtils;
+import dev.candycup.lifestealutils.features.alliances.AllianceModels.Alliance;
+import dev.candycup.lifestealutils.features.alliances.AllianceService;
 import lombok.Getter;
 import lombok.Setter;
 import net.minecraft.client.Minecraft;
@@ -79,9 +80,10 @@ public final class AllianceNameDecorator {
         }
 
         MutableComponent coloredName = allianceNameColorEnabled
-                ? colorOnlyPlayerName(event.getModifiedDisplayName(), playerName, decor.nameColor)
+                ? colorOnlyPlayerName(event.getModifiedDisplayName(), playerName, decor.color)
                 : event.getModifiedDisplayName().copy();
-        Component prefix = parsePrefix(decor.prefixText, decor.prefixFallback, decor.prefixColor);
+        Component prefix = Component.literal("[" + decor.name + "]")
+                .withStyle(style -> style.withColor(decor.color));
         Component separator = Component.literal(" | ").withStyle(style -> style.withColor(0xAAAAAA));
         event.setModifiedDisplayName(Component.empty().append(prefix).append(separator).append(coloredName));
     }
@@ -92,38 +94,13 @@ public final class AllianceNameDecorator {
             return null;
         }
 
-        List<AllianceModels.AllianceRecord> ordered = AllianceService.listAll();
-        for (AllianceModels.AllianceRecord alliance : ordered) {
-            if (alliance == null || alliance.data == null || alliance.data.lists == null) {
+        for (Alliance alliance : AllianceService.listAlliancesForPlayer(normalizedPlayerUuid)) {
+            if (alliance == null || alliance.name == null || alliance.name.isBlank()) {
                 continue;
             }
-            for (AllianceModels.AlliancePlayerList list : alliance.data.lists) {
-                if (list == null || list.members == null) {
-                    continue;
-                }
-                for (AllianceModels.AllianceMember member : list.members) {
-                    String memberUuid = AllianceProfileCacheManager.normalizeUuid(member == null ? null : member.uuid);
-                    if (memberUuid == null || !memberUuid.equalsIgnoreCase(normalizedPlayerUuid)) {
-                        continue;
-                    }
-                    String fallback = alliance.data.name == null || alliance.data.name.isBlank() ? "Alliance" : alliance.data.name;
-                    return new DecorData(list.prefix == null ? "" : list.prefix, fallback, safeColor(list.prefixColor), safeColor(list.nameColor));
-                }
-            }
+            return new DecorData(alliance.name, safeColor(alliance.color));
         }
         return null;
-    }
-
-    private Component parsePrefix(String prefix, String fallbackName, int color) {
-        if (prefix == null || prefix.isBlank()) {
-            return Component.literal("[" + (fallbackName == null ? "Alliance" : fallbackName) + "]")
-                    .withStyle(style -> style.withColor(safeColor(color)));
-        }
-        try {
-            return MessagingUtils.miniMessage(prefix).copy().withStyle(style -> style.withColor(safeColor(color)));
-        } catch (Exception ignored) {
-            return Component.literal(prefix).withStyle(style -> style.withColor(safeColor(color)));
-        }
     }
 
     private static int safeColor(int color) {
@@ -166,6 +143,6 @@ public final class AllianceNameDecorator {
         return changed;
     }
 
-    private record DecorData(String prefixText, String prefixFallback, int prefixColor, int nameColor) {
+    private record DecorData(String name, int color) {
     }
 }

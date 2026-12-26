@@ -1,13 +1,13 @@
-package dev.candycup.lifestealutils.ui.alliancesv2;
+package dev.candycup.lifestealutils.ui.alliances;
 
-import dev.candycup.lifestealutils.features.alliances.v2.AllianceV2Models;
-import dev.candycup.lifestealutils.features.alliances.v2.AllianceV2Models.Alliance;
-import dev.candycup.lifestealutils.features.alliances.v2.AllianceV2Models.AlliancePlayerInvite;
-import dev.candycup.lifestealutils.features.alliances.v2.AllianceV2Models.AllianceTeamInvite;
-import dev.candycup.lifestealutils.features.alliances.v2.AllianceV2Models.Result;
-import dev.candycup.lifestealutils.features.alliances.v2.AllianceV2Models.Team;
-import dev.candycup.lifestealutils.features.alliances.v2.AllianceV2Models.TeamPlayerInvite;
-import dev.candycup.lifestealutils.features.alliances.v2.AllianceV2Service;
+import dev.candycup.lifestealutils.features.alliances.AllianceModels;
+import dev.candycup.lifestealutils.features.alliances.AllianceModels.Alliance;
+import dev.candycup.lifestealutils.features.alliances.AllianceModels.AlliancePlayerInvite;
+import dev.candycup.lifestealutils.features.alliances.AllianceModels.AllianceTeamInvite;
+import dev.candycup.lifestealutils.features.alliances.AllianceModels.Result;
+import dev.candycup.lifestealutils.features.alliances.AllianceModels.Team;
+import dev.candycup.lifestealutils.features.alliances.AllianceModels.TeamPlayerInvite;
+import dev.candycup.lifestealutils.features.alliances.AllianceService;
 import dev.candycup.lifestealutils.interapi.MessagingUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -39,10 +39,10 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
-import static dev.candycup.lifestealutils.ui.alliancesv2.AllianceV2UiUtils.positionButtonRow;
-import static dev.candycup.lifestealutils.ui.alliancesv2.AllianceV2UiUtils.setControlVisible;
+import static dev.candycup.lifestealutils.ui.alliances.AllianceUiUtils.positionButtonRow;
+import static dev.candycup.lifestealutils.ui.alliances.AllianceUiUtils.setControlVisible;
 
-public class AllianceV2DetailScreen extends Screen {
+public class AllianceDetailScreen extends Screen {
     private static final int ROW_HEIGHT = 30;
     private static final int ROW_WIDTH = 460;
     private static final int OVERVIEW_RESERVED = 58;
@@ -60,10 +60,10 @@ public class AllianceV2DetailScreen extends Screen {
     private final Set<String> expandedTeamIds = new HashSet<>();
     private TabNavigationBar tabNavigationBar;
 
-    private V2Tab overviewTab;
-    private V2Tab membersTab;
-    private V2ListWidget overviewList;
-    private V2ListWidget membersList;
+    private DetailTab overviewTab;
+    private DetailTab membersTab;
+    private AllianceListWidget overviewList;
+    private AllianceListWidget membersList;
 
     private int activeTabIndex = 0;
     private String selectedOverviewKey = "";
@@ -85,7 +85,7 @@ public class AllianceV2DetailScreen extends Screen {
     private Button acceptPlayerInviteButton;
     private Button denyPlayerInviteButton;
     private Button deleteOrLeaveButton;
-    private V2ConfirmationDialog confirmation;
+    private ConfirmationDialog confirmation;
 
     private int panelY = 0;
     private long lastProfileRevision = -1L;
@@ -94,8 +94,8 @@ public class AllianceV2DetailScreen extends Screen {
     private boolean busy = false;
     private boolean shown = false;
 
-    public AllianceV2DetailScreen(Screen lastScreen, String allianceId) {
-        super(Component.translatable("lsu.alliances2.detail.alliance.title"));
+    public AllianceDetailScreen(Screen lastScreen, String allianceId) {
+        super(Component.translatable("lsu.alliances.detail.alliance.title"));
         this.lastScreen = lastScreen;
         this.allianceId = allianceId;
         this.tabManager = new TabManager(this::addRenderableWidget, this::removeWidget, this::onTabSelected, tab -> {
@@ -110,8 +110,8 @@ public class AllianceV2DetailScreen extends Screen {
         }
         int previousTab = activeTabIndex;
         tabSelectionReady = false;
-        AllianceV2Service.refreshKnownPlayers();
-        lastProfileRevision = AllianceV2Service.getProfileRevision();
+        AllianceService.refreshKnownPlayers();
+        lastProfileRevision = AllianceService.getProfileRevision();
 
         initLists();
         initTabs();
@@ -119,7 +119,7 @@ public class AllianceV2DetailScreen extends Screen {
         initFieldControls();
         initTeamControls();
         initPlayerControls();
-        confirmation = new V2ConfirmationDialog(this, button -> addRenderableWidget(button));
+        confirmation = new ConfirmationDialog(this, button -> addRenderableWidget(button));
 
         refreshAllLists();
         tabNavigationBar.selectTab(previousTab, false);
@@ -128,8 +128,8 @@ public class AllianceV2DetailScreen extends Screen {
     }
 
     private void initLists() {
-        overviewList = new V2ListWidget(this.minecraft, this.font, this.width, 200, ROW_HEIGHT, ROW_WIDTH);
-        membersList = new V2ListWidget(this.minecraft, this.font, this.width, 200, ROW_HEIGHT, ROW_WIDTH);
+        overviewList = new AllianceListWidget(this.minecraft, this.font, this.width, 200, ROW_HEIGHT, ROW_WIDTH);
+        membersList = new AllianceListWidget(this.minecraft, this.font, this.width, 200, ROW_HEIGHT, ROW_WIDTH);
 
         overviewList.setOnSelect(key -> {
             selectedOverviewKey = key == null ? "" : key;
@@ -150,8 +150,8 @@ public class AllianceV2DetailScreen extends Screen {
     }
 
     private void initTabs() {
-        overviewTab = new V2Tab(translate("detail.tab.overview"), overviewList, OVERVIEW_RESERVED);
-        membersTab = new V2Tab(translate("detail.tab.teams_players"), membersList, ACTION_TABS_RESERVED);
+        overviewTab = new DetailTab(translate("detail.tab.overview"), overviewList, OVERVIEW_RESERVED);
+        membersTab = new DetailTab(translate("detail.tab.teams_players"), membersList, ACTION_TABS_RESERVED);
         this.tabNavigationBar = TabNavigationBar.builder(this.tabManager, this.width)
                 .addTabs(overviewTab, membersTab)
                 .build();
@@ -174,7 +174,7 @@ public class AllianceV2DetailScreen extends Screen {
     }
 
     private void initFieldControls() {
-        fieldEdit = editBox("edit.hint", 260, AllianceV2Models.ALLIANCE_DESCRIPTION_MAX_LENGTH);
+        fieldEdit = editBox("edit.hint", 260, AllianceModels.ALLIANCE_DESCRIPTION_MAX_LENGTH);
         fieldActionButton = addRenderableWidget(button("button.apply", 70, this::handleFieldAction));
         setControlVisible(fieldEdit, false);
         setControlVisible(fieldActionButton, false);
@@ -200,7 +200,7 @@ public class AllianceV2DetailScreen extends Screen {
     }
 
     private static Component translate(String key, Object... args) {
-        return Component.translatable("lsu.alliances2." + key, args);
+        return Component.translatable("lsu.alliances." + key, args);
     }
 
     private static String text(String key, Object... args) {
@@ -379,7 +379,7 @@ public class AllianceV2DetailScreen extends Screen {
         if (overviewList != null) {
             refreshAllLists();
         }
-        AllianceV2Service.requestRefresh();
+        AllianceService.requestRefresh();
     }
 
     @Override
@@ -397,9 +397,9 @@ public class AllianceV2DetailScreen extends Screen {
         }
         if (++ticksSincePlayerRefresh >= PLAYER_REFRESH_TICKS) {
             ticksSincePlayerRefresh = 0;
-            AllianceV2Service.refreshKnownPlayers();
+            AllianceService.refreshKnownPlayers();
         }
-        long revision = AllianceV2Service.getProfileRevision();
+        long revision = AllianceService.getProfileRevision();
         if (revision != lastProfileRevision) {
             lastProfileRevision = revision;
             refreshAllLists();
@@ -415,15 +415,15 @@ public class AllianceV2DetailScreen extends Screen {
     }
 
     private Alliance alliance() {
-        return AllianceV2Service.findAllianceById(allianceId);
+        return AllianceService.findAllianceById(allianceId);
     }
 
     private boolean hasAllianceAccess() {
         if (alliance() == null) {
             return false;
         }
-        String actor = AllianceV2Service.getActingPlayerUuid();
-        for (Alliance candidate : AllianceV2Service.listAlliancesForPlayer(actor)) {
+        String actor = AllianceService.getActingPlayerUuid();
+        for (Alliance candidate : AllianceService.listAlliancesForPlayer(actor)) {
             if (allianceId.equals(candidate.id)) {
                 return true;
             }
@@ -438,7 +438,7 @@ public class AllianceV2DetailScreen extends Screen {
         }
         refreshAllLists();
         if (tabSelectionReady) {
-            AllianceV2Service.requestRefresh();
+            AllianceService.requestRefresh();
         }
     }
 
@@ -447,12 +447,12 @@ public class AllianceV2DetailScreen extends Screen {
             case "name" -> alliance.name;
             case "id" -> alliance.id;
             case "description" -> alliance.description;
-            case "color" -> AllianceV2UiUtils.formatColor(alliance.color);
-            case "owner" -> AllianceV2Service.playerName(alliance.ownerUuid);
-            case "created" -> AllianceV2UiUtils.formatTimestamp(alliance.createdAt);
+            case "color" -> AllianceUiUtils.formatColor(alliance.color);
+            case "owner" -> AllianceService.playerName(alliance.ownerUuid);
+            case "created" -> AllianceUiUtils.formatTimestamp(alliance.createdAt);
             case "teams_count" -> String.valueOf(alliance.memberTeamIds.size());
-            case "individual_count" -> String.valueOf(AllianceV2Service.allianceIndividualMemberCount(alliance.id));
-            case "unique_players_count" -> String.valueOf(AllianceV2Service.allianceUniquePlayerCount(alliance.id));
+            case "individual_count" -> String.valueOf(AllianceService.allianceIndividualMemberCount(alliance.id));
+            case "unique_players_count" -> String.valueOf(AllianceService.allianceUniquePlayerCount(alliance.id));
             default -> "";
         };
     }
@@ -460,24 +460,24 @@ public class AllianceV2DetailScreen extends Screen {
     private boolean isEditableOverviewField(String key) {
         Alliance alliance = alliance();
         return alliance != null
-                && alliance.ownerUuid.equals(AllianceV2Service.getActingPlayerUuid())
+                && alliance.ownerUuid.equals(AllianceService.getActingPlayerUuid())
                 && ("name".equals(key) || "description".equals(key) || "color".equals(key));
     }
 
     private boolean isOverviewFieldInputValid(String key, String value) {
         return switch (key) {
-            case "name" -> AllianceV2Service.validateAllianceName(value, allianceId) == AllianceV2Models.Error.NONE;
-            case "description" -> AllianceV2Service.validateAllianceDescription(value) == AllianceV2Models.Error.NONE;
-            case "color" -> AllianceV2UiUtils.parseColor(value) != null;
+            case "name" -> AllianceService.validateAllianceName(value, allianceId) == AllianceModels.Error.NONE;
+            case "description" -> AllianceService.validateAllianceDescription(value) == AllianceModels.Error.NONE;
+            case "color" -> AllianceUiUtils.parseColor(value) != null;
             default -> false;
         };
     }
 
     private int overviewFieldMaxLength(String key) {
         return switch (key) {
-            case "name" -> AllianceV2Models.ALLIANCE_NAME_MAX_LENGTH;
+            case "name" -> AllianceModels.ALLIANCE_NAME_MAX_LENGTH;
             case "color" -> 7;
-            default -> AllianceV2Models.ALLIANCE_DESCRIPTION_MAX_LENGTH;
+            default -> AllianceModels.ALLIANCE_DESCRIPTION_MAX_LENGTH;
         };
     }
 
@@ -510,16 +510,16 @@ public class AllianceV2DetailScreen extends Screen {
         if (overviewList == null || alliance == null) {
             return;
         }
-        ArrayList<V2ListWidget.Row> rows = new ArrayList<>();
+        ArrayList<AllianceListWidget.Row> rows = new ArrayList<>();
         for (String key : OVERVIEW_FIELDS) {
             String label = text("field." + key);
             String value = overviewFieldValue(alliance, key);
             if (key.equals("description") && value.isBlank()) {
                 value = "-";
             }
-            V2ListWidget.Row row = key.equals("color")
-                    ? V2ListWidget.Row.field(key, label, value, AllianceV2UiUtils.visibleColorOrWhite(alliance.color))
-                    : V2ListWidget.Row.field(key, label, value);
+            AllianceListWidget.Row row = key.equals("color")
+                    ? AllianceListWidget.Row.field(key, label, value, AllianceUiUtils.visibleColorOrWhite(alliance.color))
+                    : AllianceListWidget.Row.field(key, label, value);
             rows.add(key.equals("owner") ? row.withHead(alliance.ownerUuid, value) : row);
         }
         overviewList.setRows(rows, selectedOverviewKey);
@@ -532,81 +532,81 @@ public class AllianceV2DetailScreen extends Screen {
             return;
         }
         expandedTeamIds.retainAll(alliance.memberTeamIds);
-        ArrayList<V2ListWidget.Row> rows = new ArrayList<>();
+        ArrayList<AllianceListWidget.Row> rows = new ArrayList<>();
         addTeamRows(rows, alliance);
         addPlayerRows(rows, alliance);
         addTeamInviteRows(rows, alliance);
         addPlayerInviteRows(rows, alliance);
         if (rows.isEmpty()) {
-            rows.add(V2ListWidget.Row.message(text("detail.members.empty")));
+            rows.add(AllianceListWidget.Row.message(text("detail.members.empty")));
         }
         membersList.setRows(rows, selectedMemberKey);
         selectedMemberKey = membersList.getSelectedKey() == null ? "" : membersList.getSelectedKey();
     }
 
-    private void addTeamRows(List<V2ListWidget.Row> rows, Alliance alliance) {
+    private void addTeamRows(List<AllianceListWidget.Row> rows, Alliance alliance) {
         for (String teamId : alliance.memberTeamIds) {
-            Team team = AllianceV2Service.findTeamById(teamId);
+            Team team = AllianceService.findTeamById(teamId);
             boolean expanded = team != null && expandedTeamIds.contains(teamId);
             String title = (expanded ? "\u25BC " : "\u25B6 ") + (team == null ? teamId : team.name);
-            String count = team == null ? "?" : String.valueOf(AllianceV2Service.teamMemberCount(teamId));
-            V2ListWidget.Row row = V2ListWidget.Row.item("team:" + teamId, title,
+            String count = team == null ? "?" : String.valueOf(AllianceService.teamMemberCount(teamId));
+            AllianceListWidget.Row row = AllianceListWidget.Row.item("team:" + teamId, title,
                     text("detail.team_member_subtitle", count));
             if (team == null) {
                 rows.add(row);
                 continue;
             }
-            rows.add(row.withHead(team.leaderUuid, AllianceV2Service.playerName(team.leaderUuid)));
+            rows.add(row.withHead(team.leaderUuid, AllianceService.playerName(team.leaderUuid)));
             if (!expanded) {
                 continue;
             }
             for (String memberUuid : team.memberUuids) {
-                String name = AllianceV2Service.playerName(memberUuid);
+                String name = AllianceService.playerName(memberUuid);
                 String role = text(memberUuid.equals(team.leaderUuid)
                         ? "detail.member_leader_subtitle"
                         : "detail.member_subtitle");
-                rows.add(V2ListWidget.Row.nested(name, role).withHead(memberUuid, name).withIndent(18));
+                rows.add(AllianceListWidget.Row.nested(name, role).withHead(memberUuid, name).withIndent(18));
             }
             for (TeamPlayerInvite invite : team.pendingPlayerInvites) {
-                String name = AllianceV2Service.playerName(invite.playerUuid);
+                String name = AllianceService.playerName(invite.playerUuid);
                 String subtitle = text("detail.pending_invite_subtitle", translate("detail.member_subtitle"));
-                rows.add(V2ListWidget.Row.nested(name, subtitle, AllianceV2UiUtils.COLOR_WARNING)
+                rows.add(AllianceListWidget.Row.nested(name, subtitle, AllianceUiUtils.COLOR_WARNING)
                         .withHead(invite.playerUuid, name)
                         .withIndent(18));
             }
         }
     }
 
-    private void addPlayerRows(List<V2ListWidget.Row> rows, Alliance alliance) {
+    private void addPlayerRows(List<AllianceListWidget.Row> rows, Alliance alliance) {
         for (String uuid : alliance.individualMemberUuids) {
-            String name = AllianceV2Service.playerName(uuid);
+            String name = AllianceService.playerName(uuid);
             String subtitle = text(uuid.equals(alliance.ownerUuid)
                     ? "detail.player_owner_subtitle"
                     : "detail.player_member_subtitle");
-            rows.add(V2ListWidget.Row.item("player:" + uuid, name, subtitle).withHead(uuid, name));
+            rows.add(AllianceListWidget.Row.item("player:" + uuid, name, subtitle).withHead(uuid, name));
         }
     }
 
-    private void addTeamInviteRows(List<V2ListWidget.Row> rows, Alliance alliance) {
+    private void addTeamInviteRows(List<AllianceListWidget.Row> rows, Alliance alliance) {
         for (AllianceTeamInvite invite : alliance.pendingTeamInvites) {
-            Team team = AllianceV2Service.findTeamById(invite.teamId);
-            V2ListWidget.Row row = V2ListWidget.Row.item("team_invite:" + invite.teamId,
+            Team team = AllianceService.findTeamById(invite.teamId);
+            AllianceListWidget.Row row = AllianceListWidget.Row.item("team_invite:" + invite.teamId,
                     team == null ? invite.teamId : team.name,
                     text("detail.team_invite_subtitle"),
-                    AllianceV2UiUtils.COLOR_WARNING);
+                    AllianceUiUtils.COLOR_WARNING);
             if (team != null) {
-                row = row.withHead(team.leaderUuid, AllianceV2Service.playerName(team.leaderUuid));
+                row = row.withHead(team.leaderUuid, AllianceService.playerName(team.leaderUuid));
             }
             rows.add(row);
         }
     }
 
-    private void addPlayerInviteRows(List<V2ListWidget.Row> rows, Alliance alliance) {
+    private void addPlayerInviteRows(List<AllianceListWidget.Row> rows, Alliance alliance) {
         for (AlliancePlayerInvite invite : alliance.pendingPlayerInvites) {
-            String name = AllianceV2Service.playerName(invite.playerUuid);
+            String name = AllianceService.playerName(invite.playerUuid);
             String subtitle = text("detail.pending_invite_subtitle", translate("detail.player_member_subtitle"));
-            rows.add(V2ListWidget.Row.item("player_invite:" + invite.playerUuid, name, subtitle,
-                    AllianceV2UiUtils.COLOR_WARNING).withHead(invite.playerUuid, name));
+            rows.add(AllianceListWidget.Row.item("player_invite:" + invite.playerUuid, name, subtitle,
+                    AllianceUiUtils.COLOR_WARNING).withHead(invite.playerUuid, name));
         }
     }
 
@@ -621,7 +621,7 @@ public class AllianceV2DetailScreen extends Screen {
         if (alliance == null || deleteOrLeaveButton == null || denyPlayerInviteButton == null) {
             return;
         }
-        String actor = AllianceV2Service.getActingPlayerUuid();
+        String actor = AllianceService.getActingPlayerUuid();
         boolean owner = alliance.ownerUuid.equals(actor);
         boolean membersActive = activeTabIndex == 1;
 
@@ -652,11 +652,11 @@ public class AllianceV2DetailScreen extends Screen {
             boolean isMember = alliance.memberTeamIds.contains(teamId);
             setControlVisible(removeTeamButton, owner && isMember);
             setControlVisible(withdrawTeamButton,
-                    !owner && isMember && AllianceV2Service.isTeamLeader(teamId, actor));
+                    !owner && isMember && AllianceService.isTeamLeader(teamId, actor));
         } else if (selectedMemberKey.startsWith("team_invite:")) {
             String teamId = selectedMemberId("team_invite:");
-            boolean hasInvite = AllianceV2Service.findAllianceTeamInvite(allianceId, teamId) != null;
-            boolean canRespond = !owner && hasInvite && AllianceV2Service.isTeamLeader(teamId, actor);
+            boolean hasInvite = AllianceService.findAllianceTeamInvite(allianceId, teamId) != null;
+            boolean canRespond = !owner && hasInvite && AllianceService.isTeamLeader(teamId, actor);
             setControlVisible(cancelTeamInviteButton, owner && hasInvite);
             setControlVisible(acceptTeamInviteButton, canRespond);
             setControlVisible(denyTeamInviteButton, canRespond);
@@ -667,7 +667,7 @@ public class AllianceV2DetailScreen extends Screen {
                     && !uuid.equals(alliance.ownerUuid));
         } else if (selectedMemberKey.startsWith("player_invite:")) {
             String uuid = selectedMemberId("player_invite:");
-            boolean hasInvite = AllianceV2Service.findAlliancePlayerInvite(allianceId, uuid) != null;
+            boolean hasInvite = AllianceService.findAlliancePlayerInvite(allianceId, uuid) != null;
             boolean canRespond = !owner && hasInvite && actor.equals(uuid);
             setControlVisible(cancelPlayerInviteButton, owner && hasInvite);
             setControlVisible(acceptPlayerInviteButton, canRespond);
@@ -683,7 +683,7 @@ public class AllianceV2DetailScreen extends Screen {
         }
         if (invitePlayerButton != null && invitePlayerEdit != null) {
             invitePlayerButton.active = !busy && membersActive && invitePlayerButton.visible
-                    && AllianceV2Service.isValidPlayerInput(invitePlayerEdit.getValue());
+                    && AllianceService.isValidPlayerInput(invitePlayerEdit.getValue());
         }
         if (fieldEdit != null && fieldActionButton != null) {
             boolean visible = activeTabIndex == 0 && !selectedOverviewKey.isBlank();
@@ -712,8 +712,8 @@ public class AllianceV2DetailScreen extends Screen {
         Minecraft client = this.minecraft;
         CompletableFuture.supplyAsync(action).whenComplete((result, error) -> client.execute(() -> {
             busy = false;
-            Result outcome = error == null ? result : Result.failure(AllianceV2Models.Error.NETWORK_ERROR);
-            boolean success = AllianceV2UiUtils.showResult(outcome, "lsu.alliances2.success." + successKey);
+            Result outcome = error == null ? result : Result.failure(AllianceModels.Error.NETWORK_ERROR);
+            boolean success = AllianceUiUtils.showResult(outcome, "lsu.alliances.success." + successKey);
             if (!shown) {
                 return;
             }
@@ -745,7 +745,7 @@ public class AllianceV2DetailScreen extends Screen {
         }
         if (!isEditableOverviewField(selectedOverviewKey)) {
             this.minecraft.keyboardHandler.setClipboard(overviewFieldValue(alliance, selectedOverviewKey));
-            MessagingUtils.showTranslated("lsu.alliances2.success.copied");
+            MessagingUtils.showTranslated("lsu.alliances.success.copied");
             return;
         }
         String value = fieldEdit.getValue();
@@ -756,9 +756,9 @@ public class AllianceV2DetailScreen extends Screen {
             case "name" -> name = value;
             case "description" -> description = value;
             case "color" -> {
-                Integer parsed = AllianceV2UiUtils.parseColor(value);
+                Integer parsed = AllianceUiUtils.parseColor(value);
                 if (parsed == null) {
-                    MessagingUtils.showTranslated("lsu.alliances2.error.invalid_color");
+                    MessagingUtils.showTranslated("lsu.alliances.error.invalid_color");
                     return;
                 }
                 color = parsed;
@@ -770,7 +770,7 @@ public class AllianceV2DetailScreen extends Screen {
         String newName = name;
         String newDescription = description;
         int newColor = color;
-        runAction(() -> AllianceV2Service.updateAllianceInfo(allianceId, newName, newDescription, newColor),
+        runAction(() -> AllianceService.updateAllianceInfo(allianceId, newName, newDescription, newColor),
                 "alliance_updated", () -> {
                     refreshAllLists();
                     syncFieldEditorFromSelection();
@@ -779,7 +779,7 @@ public class AllianceV2DetailScreen extends Screen {
 
     private void inviteTeam() {
         String teamId = inviteTeamEdit.getValue().trim();
-        runAction(() -> AllianceV2Service.inviteTeamToAlliance(allianceId, teamId), "invite_sent", () -> {
+        runAction(() -> AllianceService.inviteTeamToAlliance(allianceId, teamId), "invite_sent", () -> {
             inviteTeamEdit.setValue("");
             refreshAllLists();
         });
@@ -787,7 +787,7 @@ public class AllianceV2DetailScreen extends Screen {
 
     private void invitePlayer() {
         String player = invitePlayerEdit.getValue().trim();
-        runAction(() -> AllianceV2Service.invitePlayerToAlliance(allianceId, player), "invite_sent", () -> {
+        runAction(() -> AllianceService.invitePlayerToAlliance(allianceId, player), "invite_sent", () -> {
             invitePlayerEdit.setValue("");
             refreshAllLists();
         });
@@ -798,7 +798,7 @@ public class AllianceV2DetailScreen extends Screen {
     }
 
     private String teamName(String teamId) {
-        Team team = AllianceV2Service.findTeamById(teamId);
+        Team team = AllianceService.findTeamById(teamId);
         return team == null ? teamId : team.name;
     }
 
@@ -808,7 +808,7 @@ public class AllianceV2DetailScreen extends Screen {
             return;
         }
         confirm(translate("confirm.remove_team", teamName(teamId)), () -> runAction(
-                () -> AllianceV2Service.removeTeamFromAlliance(allianceId, teamId),
+                () -> AllianceService.removeTeamFromAlliance(allianceId, teamId),
                 "alliance_team_removed", this::clearSelectionAndRefresh));
     }
 
@@ -818,14 +818,14 @@ public class AllianceV2DetailScreen extends Screen {
             return;
         }
         confirm(translate("confirm.withdraw_team", teamName(teamId)), () -> runAction(
-                () -> AllianceV2Service.leaveAllianceAsTeam(allianceId, teamId),
+                () -> AllianceService.leaveAllianceAsTeam(allianceId, teamId),
                 "alliance_team_left", this::refreshAfterMembershipChange));
     }
 
     private void cancelSelectedTeamInvite() {
         String teamId = selectedMemberId("team_invite:");
         if (!teamId.isEmpty()) {
-            runAction(() -> AllianceV2Service.cancelAllianceTeamInvite(allianceId, teamId),
+            runAction(() -> AllianceService.cancelAllianceTeamInvite(allianceId, teamId),
                     "invite_cancelled", this::clearSelectionAndRefresh);
         }
     }
@@ -833,7 +833,7 @@ public class AllianceV2DetailScreen extends Screen {
     private void acceptSelectedTeamInvite() {
         String teamId = selectedMemberId("team_invite:");
         if (!teamId.isEmpty()) {
-            runAction(() -> AllianceV2Service.acceptAllianceTeamInvite(allianceId, teamId),
+            runAction(() -> AllianceService.acceptAllianceTeamInvite(allianceId, teamId),
                     "invite_accepted", this::clearSelectionAndRefresh);
         }
     }
@@ -841,7 +841,7 @@ public class AllianceV2DetailScreen extends Screen {
     private void denySelectedTeamInvite() {
         String teamId = selectedMemberId("team_invite:");
         if (!teamId.isEmpty()) {
-            runAction(() -> AllianceV2Service.denyAllianceTeamInvite(allianceId, teamId),
+            runAction(() -> AllianceService.denyAllianceTeamInvite(allianceId, teamId),
                     "invite_denied", this::refreshAfterMembershipChange);
         }
     }
@@ -851,29 +851,29 @@ public class AllianceV2DetailScreen extends Screen {
         if (uuid.isEmpty()) {
             return;
         }
-        confirm(translate("confirm.remove_player", AllianceV2Service.playerName(uuid)), () -> runAction(
-                () -> AllianceV2Service.removeIndividualMember(allianceId, uuid),
+        confirm(translate("confirm.remove_player", AllianceService.playerName(uuid)), () -> runAction(
+                () -> AllianceService.removeIndividualMember(allianceId, uuid),
                 "alliance_player_removed", this::clearSelectionAndRefresh));
     }
 
     private void cancelSelectedPlayerInvite() {
         String uuid = selectedMemberId("player_invite:");
         if (!uuid.isEmpty()) {
-            runAction(() -> AllianceV2Service.cancelAlliancePlayerInvite(allianceId, uuid),
+            runAction(() -> AllianceService.cancelAlliancePlayerInvite(allianceId, uuid),
                     "invite_cancelled", this::clearSelectionAndRefresh);
         }
     }
 
     private void acceptSelectedPlayerInvite() {
         if (!selectedMemberId("player_invite:").isEmpty()) {
-            runAction(() -> AllianceV2Service.acceptAlliancePlayerInvite(allianceId),
+            runAction(() -> AllianceService.acceptAlliancePlayerInvite(allianceId),
                     "invite_accepted", this::clearSelectionAndRefresh);
         }
     }
 
     private void denySelectedPlayerInvite() {
         if (!selectedMemberId("player_invite:").isEmpty()) {
-            runAction(() -> AllianceV2Service.denyAlliancePlayerInvite(allianceId),
+            runAction(() -> AllianceService.denyAlliancePlayerInvite(allianceId),
                     "invite_denied", this::refreshAfterMembershipChange);
         }
     }
@@ -884,19 +884,19 @@ public class AllianceV2DetailScreen extends Screen {
             return;
         }
         String allianceName = alliance.name.isBlank() ? allianceId : alliance.name;
-        boolean owner = alliance.ownerUuid.equals(AllianceV2Service.getActingPlayerUuid());
+        boolean owner = alliance.ownerUuid.equals(AllianceService.getActingPlayerUuid());
         Supplier<Result> action = owner
-                ? () -> AllianceV2Service.deleteAlliance(allianceId)
-                : () -> AllianceV2Service.leaveAllianceAsPlayer(allianceId);
+                ? () -> AllianceService.deleteAlliance(allianceId)
+                : () -> AllianceService.leaveAllianceAsPlayer(allianceId);
         confirm(translate(owner ? "confirm.delete_alliance" : "confirm.leave_alliance", allianceName),
                 () -> runAction(action, owner ? "alliance_deleted" : "alliance_left", this::onClose));
     }
 
-    private class V2Tab extends GridLayoutTab {
-        private final V2ListWidget list;
+    private class DetailTab extends GridLayoutTab {
+        private final AllianceListWidget list;
         private final int reservedBottom;
 
-        V2Tab(Component title, V2ListWidget list, int reservedBottom) {
+        DetailTab(Component title, AllianceListWidget list, int reservedBottom) {
             super(title);
             this.layout.addChild((LayoutElement) list, 1, 1);
             this.list = list;
@@ -905,7 +905,7 @@ public class AllianceV2DetailScreen extends Screen {
 
         @Override
         public void doLayout(ScreenRectangle screenRectangle) {
-            AllianceV2DetailScreen screen = AllianceV2DetailScreen.this;
+            AllianceDetailScreen screen = AllianceDetailScreen.this;
             int tabBottom = screen.tabNavigationBar.getRectangle().bottom();
             int contentBottom = screen.height - screen.layout.getFooterHeight() - reservedBottom;
             list.updateSizeAndPosition(screen.width, Math.max(40, contentBottom - tabBottom), tabBottom);

@@ -7,7 +7,6 @@ import dev.candycup.lifestealutils.gaia.modules.curiositas.CuriositasModule;
 import dev.candycup.lifestealutils.gaia.modules.gateway.GatewayModule;
 import dev.candycup.lifestealutils.gaia.modules.imperium.AuthModule;
 import dev.candycup.lifestealutils.gaia.modules.alliances.AlliancesModule;
-import dev.candycup.lifestealutils.gaia.modules.alliancesv2.AlliancesV2Module;
 import dev.candycup.lifestealutils.interapi.NetworkUtilsController;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
@@ -32,7 +31,6 @@ public final class GaiaApiClient {
     private final AuthModule authModule;
     private final GatewayModule gatewayModule;
     private final AlliancesModule alliancesModule;
-    private final AlliancesV2Module alliancesV2Module;
 
     private GaiaApiClient() {
         this.collectivumModule = new CollectivumModule(this);
@@ -40,7 +38,6 @@ public final class GaiaApiClient {
         this.authModule = new AuthModule(this);
         this.gatewayModule = new GatewayModule(this);
         this.alliancesModule = new AlliancesModule(this);
-        this.alliancesV2Module = new AlliancesV2Module(this);
     }
 
     public static GaiaApiClient getInstance() {
@@ -65,10 +62,6 @@ public final class GaiaApiClient {
 
     public AlliancesModule alliances() {
         return alliancesModule;
-    }
-
-    public AlliancesV2Module alliancesV2() {
-        return alliancesV2Module;
     }
 
     public NetworkUtilsController.HttpResult getWithAuth(String path, Duration timeout, long rateLimitMs) {

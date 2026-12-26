@@ -1,10 +1,10 @@
-package dev.candycup.lifestealutils.ui.alliancesv2;
+package dev.candycup.lifestealutils.ui.alliances;
 
-import dev.candycup.lifestealutils.features.alliances.v2.AllianceV2Models;
-import dev.candycup.lifestealutils.features.alliances.v2.AllianceV2Models.Alliance;
-import dev.candycup.lifestealutils.features.alliances.v2.AllianceV2Models.Result;
-import dev.candycup.lifestealutils.features.alliances.v2.AllianceV2Models.Team;
-import dev.candycup.lifestealutils.features.alliances.v2.AllianceV2Service;
+import dev.candycup.lifestealutils.features.alliances.AllianceModels;
+import dev.candycup.lifestealutils.features.alliances.AllianceModels.Alliance;
+import dev.candycup.lifestealutils.features.alliances.AllianceModels.Result;
+import dev.candycup.lifestealutils.features.alliances.AllianceModels.Team;
+import dev.candycup.lifestealutils.features.alliances.AllianceService;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -23,9 +23,9 @@ import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 
-import static dev.candycup.lifestealutils.ui.alliancesv2.AllianceV2UiUtils.setControlVisible;
+import static dev.candycup.lifestealutils.ui.alliances.AllianceUiUtils.setControlVisible;
 
-public class AlliancesV2Screen extends Screen {
+public class AlliancesScreen extends Screen {
     private static final int ROW_HEIGHT = 30;
     private static final int ROW_WIDTH = 440;
     private static final int ALLIANCES_RESERVED = 38;
@@ -37,12 +37,12 @@ public class AlliancesV2Screen extends Screen {
     private final TabManager tabManager;
     private TabNavigationBar tabNavigationBar;
 
-    private V2Tab alliancesTab;
-    private V2Tab teamsTab;
-    private V2Tab invitesTab;
-    private V2ListWidget alliancesList;
-    private V2ListWidget teamsList;
-    private V2ListWidget invitesList;
+    private DetailTab alliancesTab;
+    private DetailTab teamsTab;
+    private DetailTab invitesTab;
+    private AllianceListWidget alliancesList;
+    private AllianceListWidget teamsList;
+    private AllianceListWidget invitesList;
 
     private EditBox teamNameEdit;
     private Button createTeamButton;
@@ -56,8 +56,8 @@ public class AlliancesV2Screen extends Screen {
     private long lastProfileRevision = -1L;
     private boolean tabSelectionReady = false;
 
-    public AlliancesV2Screen(Screen lastScreen) {
-        super(Component.translatable("lsu.alliances2.screen.title"));
+    public AlliancesScreen(Screen lastScreen) {
+        super(Component.translatable("lsu.alliances.screen.title"));
         this.lastScreen = lastScreen;
         this.tabManager = new TabManager(this::addRenderableWidget, this::removeWidget, this::onTabSelected, tab -> {
         });
@@ -65,21 +65,21 @@ public class AlliancesV2Screen extends Screen {
 
     @Override
     protected void init() {
-        AllianceV2Service.refreshKnownPlayers();
-        lastProfileRevision = AllianceV2Service.getProfileRevision();
+        AllianceService.refreshKnownPlayers();
+        lastProfileRevision = AllianceService.getProfileRevision();
 
-        alliancesList = new V2ListWidget(this.minecraft, this.font, this.width, 200, ROW_HEIGHT, ROW_WIDTH);
-        teamsList = new V2ListWidget(this.minecraft, this.font, this.width, 200, ROW_HEIGHT, ROW_WIDTH);
-        invitesList = new V2ListWidget(this.minecraft, this.font, this.width, 200, ROW_HEIGHT, ROW_WIDTH);
+        alliancesList = new AllianceListWidget(this.minecraft, this.font, this.width, 200, ROW_HEIGHT, ROW_WIDTH);
+        teamsList = new AllianceListWidget(this.minecraft, this.font, this.width, 200, ROW_HEIGHT, ROW_WIDTH);
+        invitesList = new AllianceListWidget(this.minecraft, this.font, this.width, 200, ROW_HEIGHT, ROW_WIDTH);
 
         alliancesList.setOnSelect(key -> {
-            if (!key.isEmpty() && AllianceV2Service.findAllianceById(key) != null) {
-                this.minecraft.setScreen(new AllianceV2DetailScreen(this, key));
+            if (!key.isEmpty() && AllianceService.findAllianceById(key) != null) {
+                this.minecraft.setScreen(new AllianceDetailScreen(this, key));
             }
         });
         teamsList.setOnSelect(key -> {
-            if (!key.isEmpty() && AllianceV2Service.findTeamById(key) != null) {
-                this.minecraft.setScreen(new TeamV2DetailScreen(this, key));
+            if (!key.isEmpty() && AllianceService.findTeamById(key) != null) {
+                this.minecraft.setScreen(new TeamDetailScreen(this, key));
             }
         });
         invitesList.setOnSelect(key -> {
@@ -87,9 +87,9 @@ public class AlliancesV2Screen extends Screen {
             updateActionButtons();
         });
 
-        alliancesTab = new V2Tab(Component.translatable("lsu.alliances2.tab.alliances"), alliancesList, ALLIANCES_RESERVED);
-        teamsTab = new V2Tab(Component.translatable("lsu.alliances2.tab.teams"), teamsList, TEAMS_RESERVED);
-        invitesTab = new V2Tab(Component.translatable("lsu.alliances2.tab.invites"), invitesList, INVITES_RESERVED);
+        alliancesTab = new DetailTab(Component.translatable("lsu.alliances.tab.alliances"), alliancesList, ALLIANCES_RESERVED);
+        teamsTab = new DetailTab(Component.translatable("lsu.alliances.tab.teams"), teamsList, TEAMS_RESERVED);
+        invitesTab = new DetailTab(Component.translatable("lsu.alliances.tab.invites"), invitesList, INVITES_RESERVED);
 
         this.tabNavigationBar = TabNavigationBar.builder(this.tabManager, this.width)
                 .addTabs(alliancesTab, teamsTab, invitesTab)
@@ -107,30 +107,30 @@ public class AlliancesV2Screen extends Screen {
             addRenderableWidget(widget);
         });
 
-        teamNameEdit = new EditBox(this.font, 0, 0, 200, 20, Component.translatable("lsu.alliances2.create.team_name"));
-        teamNameEdit.setMaxLength(AllianceV2Models.TEAM_NAME_MAX_LENGTH);
-        teamNameEdit.setHint(Component.translatable("lsu.alliances2.create.team_name"));
+        teamNameEdit = new EditBox(this.font, 0, 0, 200, 20, Component.translatable("lsu.alliances.create.team_name"));
+        teamNameEdit.setMaxLength(AllianceModels.TEAM_NAME_MAX_LENGTH);
+        teamNameEdit.setHint(Component.translatable("lsu.alliances.create.team_name"));
         addRenderableWidget(teamNameEdit);
-        createTeamButton = Button.builder(Component.translatable("lsu.alliances2.button.create_team"), button -> createTeam())
+        createTeamButton = Button.builder(Component.translatable("lsu.alliances.button.create_team"), button -> createTeam())
                 .width(110)
                 .build();
         addRenderableWidget(createTeamButton);
 
-        allianceNameEdit = new EditBox(this.font, 0, 0, 220, 20, Component.translatable("lsu.alliances2.create.alliance_name"));
-        allianceNameEdit.setMaxLength(AllianceV2Models.ALLIANCE_NAME_MAX_LENGTH);
-        allianceNameEdit.setHint(Component.translatable("lsu.alliances2.create.alliance_name"));
+        allianceNameEdit = new EditBox(this.font, 0, 0, 220, 20, Component.translatable("lsu.alliances.create.alliance_name"));
+        allianceNameEdit.setMaxLength(AllianceModels.ALLIANCE_NAME_MAX_LENGTH);
+        allianceNameEdit.setHint(Component.translatable("lsu.alliances.create.alliance_name"));
         addRenderableWidget(allianceNameEdit);
 
-        createAllianceButton = Button.builder(Component.translatable("lsu.alliances2.button.create_alliance"), button -> createAlliance())
+        createAllianceButton = Button.builder(Component.translatable("lsu.alliances.button.create_alliance"), button -> createAlliance())
                 .width(120)
                 .build();
         addRenderableWidget(createAllianceButton);
 
-        acceptInviteButton = Button.builder(Component.translatable("lsu.alliances2.button.accept"), button -> handleSelectedInvite(true))
+        acceptInviteButton = Button.builder(Component.translatable("lsu.alliances.button.accept"), button -> handleSelectedInvite(true))
                 .width(90)
                 .build();
         addRenderableWidget(acceptInviteButton);
-        denyInviteButton = Button.builder(Component.translatable("lsu.alliances2.button.deny"), button -> handleSelectedInvite(false))
+        denyInviteButton = Button.builder(Component.translatable("lsu.alliances.button.deny"), button -> handleSelectedInvite(false))
                 .width(90)
                 .build();
         addRenderableWidget(denyInviteButton);
@@ -210,17 +210,17 @@ public class AlliancesV2Screen extends Screen {
         if (alliancesList != null) {
             refreshAllLists();
         }
-        AllianceV2Service.requestRefresh();
+        AllianceService.requestRefresh();
     }
 
     @Override
     public void tick() {
         super.tick();
-        AllianceV2Service.refreshKnownPlayers();
-        long revision = AllianceV2Service.getProfileRevision();
+        AllianceService.refreshKnownPlayers();
+        long revision = AllianceService.getProfileRevision();
         if (revision != lastProfileRevision) {
             refreshAllLists();
-            lastProfileRevision = AllianceV2Service.getProfileRevision();
+            lastProfileRevision = AllianceService.getProfileRevision();
         }
     }
 
@@ -240,7 +240,7 @@ public class AlliancesV2Screen extends Screen {
         refreshActiveList();
         updateActionButtons();
         if (tabSelectionReady) {
-            AllianceV2Service.requestRefresh();
+            AllianceService.requestRefresh();
         }
     }
 
@@ -265,16 +265,16 @@ public class AlliancesV2Screen extends Screen {
         if (alliancesList == null) {
             return;
         }
-        ArrayList<V2ListWidget.Row> rows = new ArrayList<>();
-        for (Alliance alliance : AllianceV2Service.listAlliancesForPlayer(AllianceV2Service.getActingPlayerUuid())) {
-            String owner = AllianceV2Service.playerName(alliance.ownerUuid);
-            String subtitle = Component.translatable("lsu.alliances2.summary.alliance", owner,
-                    AllianceV2Service.allianceUniquePlayerCount(alliance.id)).getString();
-            rows.add(V2ListWidget.Row.item(alliance.id, alliance.name, subtitle,
-                    AllianceV2UiUtils.visibleColorOrWhite(alliance.color)));
+        ArrayList<AllianceListWidget.Row> rows = new ArrayList<>();
+        for (Alliance alliance : AllianceService.listAlliancesForPlayer(AllianceService.getActingPlayerUuid())) {
+            String owner = AllianceService.playerName(alliance.ownerUuid);
+            String subtitle = Component.translatable("lsu.alliances.summary.alliance", owner,
+                    AllianceService.allianceUniquePlayerCount(alliance.id)).getString();
+            rows.add(AllianceListWidget.Row.item(alliance.id, alliance.name, subtitle,
+                    AllianceUiUtils.visibleColorOrWhite(alliance.color)));
         }
         if (rows.isEmpty()) {
-            rows.add(V2ListWidget.Row.message(Component.translatable("lsu.alliances2.alliances.empty").getString()));
+            rows.add(AllianceListWidget.Row.message(Component.translatable("lsu.alliances.alliances.empty").getString()));
         }
         alliancesList.setRows(rows, "");
     }
@@ -283,15 +283,15 @@ public class AlliancesV2Screen extends Screen {
         if (teamsList == null) {
             return;
         }
-        ArrayList<V2ListWidget.Row> rows = new ArrayList<>();
-        for (Team team : AllianceV2Service.listTeamsForPlayer(AllianceV2Service.getActingPlayerUuid())) {
-            String leader = AllianceV2Service.playerName(team.leaderUuid);
-            String subtitle = Component.translatable("lsu.alliances2.summary.team", leader,
-                    AllianceV2Service.teamMemberCount(team.id)).getString();
-            rows.add(V2ListWidget.Row.item(team.id, team.name, subtitle).withHead(team.leaderUuid, leader));
+        ArrayList<AllianceListWidget.Row> rows = new ArrayList<>();
+        for (Team team : AllianceService.listTeamsForPlayer(AllianceService.getActingPlayerUuid())) {
+            String leader = AllianceService.playerName(team.leaderUuid);
+            String subtitle = Component.translatable("lsu.alliances.summary.team", leader,
+                    AllianceService.teamMemberCount(team.id)).getString();
+            rows.add(AllianceListWidget.Row.item(team.id, team.name, subtitle).withHead(team.leaderUuid, leader));
         }
         if (rows.isEmpty()) {
-            rows.add(V2ListWidget.Row.message(Component.translatable("lsu.alliances2.teams.empty").getString()));
+            rows.add(AllianceListWidget.Row.message(Component.translatable("lsu.alliances.teams.empty").getString()));
         }
         teamsList.setRows(rows, "");
     }
@@ -300,39 +300,39 @@ public class AlliancesV2Screen extends Screen {
         if (invitesList == null) {
             return;
         }
-        String actor = AllianceV2Service.getActingPlayerUuid();
-        ArrayList<V2ListWidget.Row> rows = new ArrayList<>();
+        String actor = AllianceService.getActingPlayerUuid();
+        ArrayList<AllianceListWidget.Row> rows = new ArrayList<>();
 
-        for (Team team : AllianceV2Service.listTeamsInvitingPlayer(actor)) {
-            String title = Component.translatable("lsu.alliances2.invite.team_title", team.name).getString();
-            String subtitle = Component.translatable("lsu.alliances2.invite.team_subtitle",
-                    AllianceV2Service.playerName(team.leaderUuid)).getString();
-            rows.add(V2ListWidget.Row.item("team:" + team.id, title, subtitle)
-                    .withHead(team.leaderUuid, AllianceV2Service.playerName(team.leaderUuid)));
+        for (Team team : AllianceService.listTeamsInvitingPlayer(actor)) {
+            String title = Component.translatable("lsu.alliances.invite.team_title", team.name).getString();
+            String subtitle = Component.translatable("lsu.alliances.invite.team_subtitle",
+                    AllianceService.playerName(team.leaderUuid)).getString();
+            rows.add(AllianceListWidget.Row.item("team:" + team.id, title, subtitle)
+                    .withHead(team.leaderUuid, AllianceService.playerName(team.leaderUuid)));
         }
 
-        for (Team team : AllianceV2Service.listTeamsLedBy(actor)) {
-            for (Alliance alliance : AllianceV2Service.listAlliancesInvitingTeam(team.id)) {
-                String title = Component.translatable("lsu.alliances2.invite.alliance_title", alliance.name).getString();
-                String subtitle = Component.translatable("lsu.alliances2.invite.alliance_team_subtitle", team.name,
-                        AllianceV2Service.playerName(alliance.ownerUuid)).getString();
-                rows.add(V2ListWidget.Row.item("alliance_team:" + alliance.id + ":" + team.id, title, subtitle,
-                        AllianceV2UiUtils.visibleColorOrWhite(alliance.color))
-                        .withHead(team.leaderUuid, AllianceV2Service.playerName(team.leaderUuid)));
+        for (Team team : AllianceService.listTeamsLedBy(actor)) {
+            for (Alliance alliance : AllianceService.listAlliancesInvitingTeam(team.id)) {
+                String title = Component.translatable("lsu.alliances.invite.alliance_title", alliance.name).getString();
+                String subtitle = Component.translatable("lsu.alliances.invite.alliance_team_subtitle", team.name,
+                        AllianceService.playerName(alliance.ownerUuid)).getString();
+                rows.add(AllianceListWidget.Row.item("alliance_team:" + alliance.id + ":" + team.id, title, subtitle,
+                        AllianceUiUtils.visibleColorOrWhite(alliance.color))
+                        .withHead(team.leaderUuid, AllianceService.playerName(team.leaderUuid)));
             }
         }
 
-        for (Alliance alliance : AllianceV2Service.listAlliancesInvitingPlayer(actor)) {
-            String title = Component.translatable("lsu.alliances2.invite.alliance_title", alliance.name).getString();
-            String subtitle = Component.translatable("lsu.alliances2.invite.alliance_player_subtitle",
-                    AllianceV2Service.playerName(alliance.ownerUuid)).getString();
-            rows.add(V2ListWidget.Row.item("alliance_player:" + alliance.id, title, subtitle,
-                    AllianceV2UiUtils.visibleColorOrWhite(alliance.color))
-                    .withHead(actor, AllianceV2Service.playerName(actor)));
+        for (Alliance alliance : AllianceService.listAlliancesInvitingPlayer(actor)) {
+            String title = Component.translatable("lsu.alliances.invite.alliance_title", alliance.name).getString();
+            String subtitle = Component.translatable("lsu.alliances.invite.alliance_player_subtitle",
+                    AllianceService.playerName(alliance.ownerUuid)).getString();
+            rows.add(AllianceListWidget.Row.item("alliance_player:" + alliance.id, title, subtitle,
+                    AllianceUiUtils.visibleColorOrWhite(alliance.color))
+                    .withHead(actor, AllianceService.playerName(actor)));
         }
 
         if (rows.isEmpty()) {
-            rows.add(V2ListWidget.Row.message(Component.translatable("lsu.alliances2.invites.empty").getString()));
+            rows.add(AllianceListWidget.Row.message(Component.translatable("lsu.alliances.invites.empty").getString()));
         }
         invitesList.setRows(rows, selectedInviteKey);
         selectedInviteKey = invitesList.getSelectedKey();
@@ -363,17 +363,17 @@ public class AlliancesV2Screen extends Screen {
     private void updateInputStates() {
         if (createTeamButton != null && teamNameEdit != null) {
             createTeamButton.active = activeTabIndex == 1 && teamNameEdit.visible
-                    && AllianceV2Service.validateTeamName(teamNameEdit.getValue(), null) == AllianceV2Models.Error.NONE;
+                    && AllianceService.validateTeamName(teamNameEdit.getValue(), null) == AllianceModels.Error.NONE;
         }
         if (createAllianceButton != null && allianceNameEdit != null) {
             createAllianceButton.active = activeTabIndex == 0 && allianceNameEdit.visible
-                    && AllianceV2Service.validateAllianceName(allianceNameEdit.getValue(), null) == AllianceV2Models.Error.NONE;
+                    && AllianceService.validateAllianceName(allianceNameEdit.getValue(), null) == AllianceModels.Error.NONE;
         }
     }
 
     private void createTeam() {
-        Result result = AllianceV2Service.createTeam(teamNameEdit == null ? "" : teamNameEdit.getValue());
-        if (AllianceV2UiUtils.showResult(result, "lsu.alliances2.success.team_created")) {
+        Result result = AllianceService.createTeam(teamNameEdit == null ? "" : teamNameEdit.getValue());
+        if (AllianceUiUtils.showResult(result, "lsu.alliances.success.team_created")) {
             teamNameEdit.setValue("");
             refreshAllLists();
         }
@@ -381,8 +381,8 @@ public class AlliancesV2Screen extends Screen {
 
     private void createAlliance() {
         String name = allianceNameEdit == null ? "" : allianceNameEdit.getValue();
-        Result result = AllianceV2Service.createAlliance(name);
-        if (AllianceV2UiUtils.showResult(result, "lsu.alliances2.success.alliance_created")) {
+        Result result = AllianceService.createAlliance(name);
+        if (AllianceUiUtils.showResult(result, "lsu.alliances.success.alliance_created")) {
             allianceNameEdit.setValue("");
             refreshAllLists();
         }
@@ -397,8 +397,8 @@ public class AlliancesV2Screen extends Screen {
         String successKey;
         if (key.startsWith("team:")) {
             String teamId = key.substring("team:".length());
-            result = accept ? AllianceV2Service.acceptTeamInvite(teamId) : AllianceV2Service.denyTeamInvite(teamId);
-            successKey = accept ? "lsu.alliances2.success.invite_accepted" : "lsu.alliances2.success.invite_denied";
+            result = accept ? AllianceService.acceptTeamInvite(teamId) : AllianceService.denyTeamInvite(teamId);
+            successKey = accept ? "lsu.alliances.success.invite_accepted" : "lsu.alliances.success.invite_denied";
         } else if (key.startsWith("alliance_team:")) {
             String rest = key.substring("alliance_team:".length());
             int split = rest.indexOf(':');
@@ -408,28 +408,28 @@ public class AlliancesV2Screen extends Screen {
             String allianceId = rest.substring(0, split);
             String teamId = rest.substring(split + 1);
             result = accept
-                    ? AllianceV2Service.acceptAllianceTeamInvite(allianceId, teamId)
-                    : AllianceV2Service.denyAllianceTeamInvite(allianceId, teamId);
-            successKey = accept ? "lsu.alliances2.success.invite_accepted" : "lsu.alliances2.success.invite_denied";
+                    ? AllianceService.acceptAllianceTeamInvite(allianceId, teamId)
+                    : AllianceService.denyAllianceTeamInvite(allianceId, teamId);
+            successKey = accept ? "lsu.alliances.success.invite_accepted" : "lsu.alliances.success.invite_denied";
         } else if (key.startsWith("alliance_player:")) {
             String allianceId = key.substring("alliance_player:".length());
             result = accept
-                    ? AllianceV2Service.acceptAlliancePlayerInvite(allianceId)
-                    : AllianceV2Service.denyAlliancePlayerInvite(allianceId);
-            successKey = accept ? "lsu.alliances2.success.invite_accepted" : "lsu.alliances2.success.invite_denied";
+                    ? AllianceService.acceptAlliancePlayerInvite(allianceId)
+                    : AllianceService.denyAlliancePlayerInvite(allianceId);
+            successKey = accept ? "lsu.alliances.success.invite_accepted" : "lsu.alliances.success.invite_denied";
         } else {
             return;
         }
-        AllianceV2UiUtils.showResult(result, successKey);
+        AllianceUiUtils.showResult(result, successKey);
         selectedInviteKey = "";
         refreshAllLists();
     }
 
-    private class V2Tab extends GridLayoutTab {
-        private final V2ListWidget list;
+    private class DetailTab extends GridLayoutTab {
+        private final AllianceListWidget list;
         private final int reservedBottom;
 
-        public V2Tab(Component title, V2ListWidget list, int reservedBottom) {
+        public DetailTab(Component title, AllianceListWidget list, int reservedBottom) {
             super(title);
             this.layout.addChild((LayoutElement) list, 1, 1);
             this.list = list;
@@ -438,10 +438,10 @@ public class AlliancesV2Screen extends Screen {
 
         @Override
         public void doLayout(ScreenRectangle screenRectangle) {
-            int contentTop = AlliancesV2Screen.this.tabNavigationBar.getRectangle().bottom();
-            int contentBottom = AlliancesV2Screen.this.height - AlliancesV2Screen.this.layout.getFooterHeight() - reservedBottom;
+            int contentTop = AlliancesScreen.this.tabNavigationBar.getRectangle().bottom();
+            int contentBottom = AlliancesScreen.this.height - AlliancesScreen.this.layout.getFooterHeight() - reservedBottom;
             int listHeight = Math.max(40, contentBottom - contentTop);
-            this.list.updateSizeAndPosition(AlliancesV2Screen.this.width, listHeight, contentTop);
+            this.list.updateSizeAndPosition(AlliancesScreen.this.width, listHeight, contentTop);
             super.doLayout(screenRectangle);
         }
     }

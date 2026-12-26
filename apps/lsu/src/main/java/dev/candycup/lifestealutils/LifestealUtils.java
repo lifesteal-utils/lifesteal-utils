@@ -2,19 +2,15 @@ package dev.candycup.lifestealutils;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.candycup.lifestealutils.api.observers.ScoreboardObserver;
 import dev.candycup.lifestealutils.api.observers.TablistObserver;
 import dev.candycup.lifestealutils.config.ConfigResolver;
 import dev.candycup.lifestealutils.event.LifestealUtilsEvents;
 import dev.candycup.lifestealutils.event.LifestealUtilsEvents.ClientTickEvent;
 import dev.candycup.lifestealutils.features.afk.AfkMode;
-import dev.candycup.lifestealutils.features.alliances.AllianceCommandController;
 import dev.candycup.lifestealutils.features.alliances.AllianceNameDecorator;
 import dev.candycup.lifestealutils.features.alliances.AllianceProfileCacheManager;
-import dev.candycup.lifestealutils.features.alliances.AllianceService;
-import dev.candycup.lifestealutils.features.alliances.AllianceSyncManager;
-import dev.candycup.lifestealutils.features.alliances.v2.TeamInfoChatCapture;
+import dev.candycup.lifestealutils.features.alliances.TeamInfoChatCapture;
 import dev.candycup.lifestealutils.features.baltop.BaltopScrapeCoordinator;
 import dev.candycup.lifestealutils.features.combat.HeavenlyDurabilityCalculator;
 import dev.candycup.lifestealutils.features.gaia.GaiaConnectionToastListener;
@@ -39,8 +35,7 @@ import dev.candycup.lifestealutils.features.timers.BasicTimerManager;
 import dev.candycup.lifestealutils.interapi.MessagingUtils;
 import dev.candycup.lifestealutils.ui.HudElementEditor;
 import dev.candycup.lifestealutils.ui.RadarScreen;
-import dev.candycup.lifestealutils.ui.AllianceListScreen;
-import dev.candycup.lifestealutils.ui.alliancesv2.AlliancesV2Screen;
+import dev.candycup.lifestealutils.ui.alliances.AlliancesScreen;
 import lombok.Getter;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.api.ClientModInitializer;
@@ -92,8 +87,6 @@ public final class LifestealUtils implements ClientModInitializer {
     private static int pendingHudEditorOpenTicks = -1;
     private static int pendingRadarOpenTicks = -1;
     private static int pendingAlliancesScreenOpenTicks = -1;
-    private static int pendingAlliancesV2ScreenOpenTicks = -1;
-    private static long lastAllianceSyncAttemptMs = 0L;
 
     private static UnbrokenChainTracker unbrokenChainTracker;
     private static HeavenlyDurabilityCalculator heavenlyDurabilityCalculator;
@@ -193,7 +186,6 @@ public final class LifestealUtils implements ClientModInitializer {
      */
     public static void registerDataFeatures() {
         AllianceProfileCacheManager.initialize();
-        AllianceService.initialize();
 
         // gaia gateway websocket client - depends on token store (per-user disk)
         gaiaGatewayClient = new GaiaGatewayClient();
@@ -224,11 +216,6 @@ public final class LifestealUtils implements ClientModInitializer {
         client.execute(() -> pendingAlliancesScreenOpenTicks = 1);
     }
 
-    public static void openAllianceV2Menu() {
-        Minecraft client = Minecraft.getInstance();
-        client.execute(() -> pendingAlliancesV2ScreenOpenTicks = 1);
-    }
-
     public static void registerCommands() {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registry) -> {
             var alliancesCommand = ClientCommandManager.literal("alliances")
@@ -236,62 +223,6 @@ public final class LifestealUtils implements ClientModInitializer {
                         openAllianceMenu();
                         return 1;
                     });
-            var alliancesRootCommand = alliancesCommand.build();
-            alliancesCommand
-                    .then(ClientCommandManager.literal("view").redirect(alliancesRootCommand))
-                    .then(ClientCommandManager.literal("list").redirect(alliancesRootCommand))
-                    .then(ClientCommandManager.literal("manage").redirect(alliancesRootCommand))
-                    .then(ClientCommandManager.literal("edit").redirect(alliancesRootCommand))
-                    .then(ClientCommandManager.literal("add")
-                            .then(ClientCommandManager.argument("username", StringArgumentType.word())
-                                    .suggests((context, builder) ->
-                                            AllianceCommandController.suggestOnlinePlayers(builder.getRemainingLowerCase(), builder)
-                                    )
-                                    .then(ClientCommandManager.argument("alliance_and_list", StringArgumentType.greedyString())
-                                            .suggests((context, builder) ->
-                                                    AllianceCommandController.suggestAllianceAndListTargets(builder.getRemainingLowerCase(), builder)
-                                            )
-                                            .executes(commandContext -> {
-                                                String username = StringArgumentType.getString(commandContext, "username");
-                                                String allianceAndMaybeList = StringArgumentType.getString(commandContext, "alliance_and_list");
-                                                return AllianceCommandController.addMemberToAllianceParsed(username, allianceAndMaybeList);
-                                            })))
-                    )
-                    .then(ClientCommandManager.literal("remove")
-                            .then(ClientCommandManager.argument("username", StringArgumentType.word())
-                                    .suggests((context, builder) ->
-                                            AllianceCommandController.suggestOnlinePlayers(builder.getRemainingLowerCase(), builder)
-                                    )
-                                    .then(ClientCommandManager.argument("alliance_and_list", StringArgumentType.greedyString())
-                                            .suggests((context, builder) ->
-                                                    AllianceCommandController.suggestAllianceAndListTargets(builder.getRemainingLowerCase(), builder)
-                                            )
-                                            .executes(commandContext -> {
-                                                String username = StringArgumentType.getString(commandContext, "username");
-                                                String allianceAndMaybeList = StringArgumentType.getString(commandContext, "alliance_and_list");
-                                                return AllianceCommandController.removeMemberFromAllianceParsed(username, allianceAndMaybeList);
-                                            }))))
-                    .then(ClientCommandManager.literal("create")
-                            .then(ClientCommandManager.argument("name", StringArgumentType.greedyString())
-                                    .executes(commandContext -> {
-                                        String name = StringArgumentType.getString(commandContext, "name");
-                                        return AllianceCommandController.createAlliance(name);
-                                    })))
-                    .then(ClientCommandManager.literal("subscribe")
-                            .then(ClientCommandManager.argument("id", StringArgumentType.greedyString())
-                                    .executes(commandContext -> {
-                                        String id = StringArgumentType.getString(commandContext, "id");
-                                        return AllianceCommandController.subscribeToAlliance(id);
-                                    })))
-                    .then(ClientCommandManager.literal("unsubscribe")
-                            .then(ClientCommandManager.argument("name_or_id", StringArgumentType.greedyString())
-                                    .suggests((context, builder) ->
-                                            AllianceCommandController.suggestSubscribedAllianceNames(builder.getRemainingLowerCase(), builder)
-                                    )
-                                    .executes(commandContext -> {
-                                        String nameOrId = StringArgumentType.getString(commandContext, "name_or_id");
-                                        return AllianceCommandController.unsubscribeFromAlliance(nameOrId);
-                                    })));
 
             dispatcher.register(
                     ClientCommandManager.literal("lsu")
@@ -319,11 +250,6 @@ public final class LifestealUtils implements ClientModInitializer {
                                         return 1;
                                     }))
                             .then(alliancesCommand)
-                            .then(ClientCommandManager.literal("alliances2")
-                                    .executes(commandContext -> {
-                                        openAllianceV2Menu();
-                                        return 1;
-                                    }))
                             .then(ClientCommandManager.literal("toggle-afk")
                                     .executes(commandContext -> {
                                         Minecraft client = Minecraft.getInstance();
@@ -477,23 +403,9 @@ public final class LifestealUtils implements ClientModInitializer {
                     client,
                     pendingAlliancesScreenOpenTicks,
                     true,
-                    () -> new AllianceListScreen(client.screen)
-            );
-            pendingAlliancesV2ScreenOpenTicks = handleScheduledScreenOpen(
-                    client,
-                    pendingAlliancesV2ScreenOpenTicks,
-                    true,
-                    () -> new AlliancesV2Screen(client.screen)
+                    () -> new AlliancesScreen(client.screen)
             );
             BaltopScrapeCoordinator.tick(client);
-
-            if (gaiaGatewayClient != null && gaiaGatewayClient.isConnected()) {
-                long now = System.currentTimeMillis();
-                if (now - lastAllianceSyncAttemptMs >= 60_000L) {
-                    lastAllianceSyncAttemptMs = now;
-                    AllianceSyncManager.syncSubscriptionsAsync();
-                }
-            }
 
             if (openHudEditorKeyBinding.consumeClick()) {
                 if (client.screen != null) return;

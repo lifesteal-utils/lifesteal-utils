@@ -1,4 +1,4 @@
-package dev.candycup.lifestealutils.features.alliances.v2;
+package dev.candycup.lifestealutils.features.alliances;
 
 import dev.candycup.lifestealutils.event.LifestealUtilsEvents;
 
