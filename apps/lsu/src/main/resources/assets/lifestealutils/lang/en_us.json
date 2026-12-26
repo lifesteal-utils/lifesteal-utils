@@ -226,7 +226,7 @@
   "lsu.alliances.button.leave_team": "Leave Team",
   "lsu.alliances.create.team_name": "Team name",
   "lsu.alliances.create.alliance_name": "Alliance name",
-  "lsu.alliances.field.name": "Name",
+  "lsu.alliances.field.name": "Alliance name",
   "lsu.alliances.field.id": "ID",
   "lsu.alliances.field.description": "Description",
   "lsu.alliances.field.color": "Color",
