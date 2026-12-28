@@ -72,7 +72,12 @@ public final class RareItems {
             onItemRender(event);
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> tick());
-        ItemTooltipCallback.EVENT.register((stack, context, flag, lines) -> appendTooltip(lines, stack));
+        ItemTooltipCallback.EVENT.register((stack, context, flag, lines) -> {
+            if (flag.isCreative() || !RenderSystem.isOnRenderThread()) {
+                return;
+            }
+            appendTooltip(lines, stack);
+        });
     }
 
     private void onItemRender(ItemRenderEvent event) {
